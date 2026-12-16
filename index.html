@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261217a">
+<link rel="stylesheet" href="style.css?v=20261217b">
 </head>
 <body>
 <div class="shell">
@@ -342,43 +342,23 @@
   </section>
 </div>
 
-<!-- מסך ניהול תגובות ופניות (W7) -->
-<div class="feedback-layer admin-layer" id="adminLayer" role="dialog" aria-modal="true" aria-labelledby="adminTitle" hidden>
-  <section class="feedback-panel admin-panel">
-    <div class="sheet-grab" aria-hidden="true"><i></i></div>
-    <header class="feedback-head admin-head">
-      <div>
-        <span class="comments-kicker">ממשק ניהול</span>
-        <h2 id="adminTitle">ניהול תגובות ופניות</h2>
+<!-- מסך הניהול: רשימה אחת של תגובות ופניות, והשיחה לידה -->
+<div class="adm" id="adminLayer" role="dialog" aria-modal="true" aria-labelledby="adminTitle" hidden>
+  <section class="adm-list" aria-label="רשימת התגובות והפניות">
+    <header class="adm-head">
+      <div class="adm-title">
+        <h2 id="adminTitle">תגובות ופניות</h2>
+        <button class="adm-ib" id="adminSearchBtn" type="button" aria-label="חיפוש" aria-expanded="false" aria-controls="adminSearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button>
+        <button class="adm-ib" id="adminMainMenuBtn" type="button" aria-label="עוד אפשרויות" aria-haspopup="true" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
       </div>
-      <div class="admin-head-acts">
-        <select id="adminRoleSelect" class="admin-select" aria-label="זהות משיב">
-          <option value="admin">מנהל האתר (דניאל)</option>
-          <option value="rabbi">הרב ולדומירסקי</option>
-        </select>
-        <button class="btn btn-ghost btn-sm" id="adminExportBtn" type="button"><svg class="i"><use href="#i-download"/></svg><span>ייצוא גיבוי</span></button>
-        <button class="ib" id="adminClose" type="button" aria-label="סגירת מסך ניהול"><svg class="i"><use href="#i-x"/></svg></button>
-      </div>
+      <div class="adm-views" id="adminViews" role="group" aria-label="מה להציג"></div>
+      <div class="adm-search" id="adminSearch" hidden><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="adminQuery" type="search" placeholder="שם, שיעור או מילה" aria-label="חיפוש בתגובות ובפניות" autocomplete="off"><button class="adm-ib" id="adminSearchClose" type="button" aria-label="סגירת החיפוש"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     </header>
-    <div class="admin-tabs" role="tablist">
-      <button class="chip is-on" role="tab" data-admin-tab="comments" aria-selected="true">תגובות על שיעורים <b id="adminCommentsCount">0</b></button>
-      <button class="chip" role="tab" data-admin-tab="tickets" aria-selected="false">פניות פרטיות <b id="adminTicketsCount">0</b></button>
-    </div>
-    <div class="admin-filters" id="adminCommentFilters">
-      <button class="chip is-on" data-cmt-filter="pending">ממתינות לאישור</button>
-      <button class="chip" data-cmt-filter="reported" id="adminReportedFilter">מדווחות <b id="adminReportedCount" hidden>0</b></button>
-      <button class="chip" data-cmt-filter="published">מפורסמות</button>
-      <button class="chip" data-cmt-filter="hidden">מוסתרות</button>
-      <button class="chip" data-cmt-filter="">הכל</button>
-    </div>
-    <div class="admin-filters" id="adminTicketFilters" hidden>
-      <button class="chip is-on" data-tkt-filter="new">חדשות</button>
-      <button class="chip" data-tkt-filter="in_progress">בטיפול</button>
-      <button class="chip" data-tkt-filter="resolved">טופלו</button>
-      <button class="chip" data-tkt-filter="">הכל</button>
-    </div>
-    <div class="admin-body" id="adminBody"></div>
+    <div class="adm-rows" id="adminRows"></div>
   </section>
+  <section class="adm-conv" id="adminConv" aria-label="השיחה" tabindex="-1"></section>
+  <div class="adm-menu" id="adminMenu" hidden></div>
+  <div class="adm-toast" id="adminToast" role="status" hidden></div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -431,10 +411,10 @@
   </defs>
 </svg>
 
-<script src="gen.js?v=20261217a"></script>
-<script src="community-config.js?v=20261217a"></script>
-<script src="community.js?v=20261217a"></script>
-<script src="analytics.js?v=20261217a"></script>
-<script src="live.js?v=20261217a"></script>
+<script src="gen.js?v=20261217b"></script>
+<script src="community-config.js?v=20261217b"></script>
+<script src="community.js?v=20261217b"></script>
+<script src="analytics.js?v=20261217b"></script>
+<script src="live.js?v=20261217b"></script>
 </body>
 </html>

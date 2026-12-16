@@ -37,10 +37,6 @@
 
   // מצב מסך ניהול
   let adminReturnFocus = null;
-  let adminTab = 'comments'; // 'comments' | 'tickets'
-  let adminCommentFilter = 'pending';
-  let adminTicketFilter = 'new';
-  let adminRenderSeq = 0;
   const adminDrafts = new Map(); // טקסט תשובה שנכתב ועוד לא נשלח; נשמר כשהרשימה נטענת מחדש
 
   function newUuid() {
@@ -147,8 +143,6 @@
 
   function getCurrentRole() {
     if (!LOCAL_MODE) return productionIdentity.role;
-    const sel = $('#adminRoleSelect')?.value;
-    if (sel === 'rabbi' || sel === 'admin' || sel === 'guest') return sel;
     if (window.__LOCAL_ADMIN_TOKENS?.admin) return 'admin';
     if (window.__LOCAL_ADMIN_TOKENS?.rabbi) return 'rabbi';
     return 'guest';
@@ -260,7 +254,7 @@
     window.addEventListener('resize', () => { if (!mobile() || drag) reset(); });
   }
 
-  async function apiFetch(path, { method = 'GET', body, headers = {} } = {}) {
+  async function apiFetch(path, { method = 'GET', body, headers = {}, keepalive = false } = {}) {
     const opts = {
       method,
       headers: {
@@ -268,6 +262,7 @@
       },
       cache: 'no-store',
       credentials: 'include',
+      keepalive, // הבקשה מסתיימת גם אם הדף נסגר
     };
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
@@ -1535,640 +1530,703 @@
     }
   });
 
-  // ---------- 4. מסך ניהול תגובות ופניות (W7) ----------
+  // ---------- 4. מסך הניהול: רשימה אחת של מה שמחכה, והשיחה לידה (17.12.2026, מ-238) ----------
+  // כל פעולה מוצגת מיד, אבל נשלחת לשרת רק כעבור כמה שניות (או בפעולה הבאה, או ביציאה מהדף). עד אז "ביטול" מבטל אותה לגמרי.
 
   const adminLayer = $('#adminLayer');
   const adminOpenBtn = $('#adminOpen');
   const adminPendingBadge = $('#adminPendingBadge');
-  const adminCommentsCount = $('#adminCommentsCount');
-  const adminTicketsCount = $('#adminTicketsCount');
-  const adminCommentFilters = $('#adminCommentFilters');
-  const adminTicketFilters = $('#adminTicketFilters');
-  const adminBody = $('#adminBody');
-  const adminRoleSelect = $('#adminRoleSelect');
+  const admViews = $('#adminViews');
+  const admRows = $('#adminRows');
+  const admConv = $('#adminConv');
+  const admSearch = $('#adminSearch');
+  const admQuery = $('#adminQuery');
+  const admMenu = $('#adminMenu');
+  const admToast = $('#adminToast');
 
-  function syncRoleUi() {
-    const role = getCurrentRole();
-    const isRabbi = role === 'rabbi';
-    const kickerEl = adminLayer?.querySelector('.comments-kicker');
-    const titleEl = $('#adminTitle');
-    const ticketsTabBtn = $('[data-admin-tab="tickets"]');
-    const exportBtn = $('#adminExportBtn');
-    const hiddenFilterBtn = $('[data-cmt-filter="hidden"]');
-    const reportedFilterBtn = $('[data-cmt-filter="reported"]');
-    const topBtnLabel = adminOpenBtn?.querySelector('.contact-label, span');
+  const ADMIN_UNDO_MS = 7000;
+  const ADMIN_SMALL = matchMedia('(max-width: 859px)');
+  const OPEN_TICKET = ['new', 'in_progress', 'waiting_for_sender'];
+  const OFFICIAL_NAME = { rabbi: 'הרב ולדומירסקי', admin: 'דניאל (צוות האתר)' };
 
-    if (kickerEl) kickerEl.textContent = isRabbi ? 'אזור הרב ולדומירסקי' : 'ממשק ניהול (חשבון דניאל)';
-    if (titleEl) titleEl.textContent = isRabbi ? 'שאלות ותגובות לשיעורים' : 'ניהול תגובות ופניות';
-    if (ticketsTabBtn) ticketsTabBtn.hidden = isRabbi;
-    if (exportBtn) exportBtn.hidden = isRabbi;
-    if (hiddenFilterBtn) hiddenFilterBtn.hidden = isRabbi;
-    if (reportedFilterBtn) reportedFilterBtn.hidden = isRabbi;
-    if (topBtnLabel) topBtnLabel.textContent = isRabbi ? 'שאלות לרב' : 'ניהול';
+  let adminItems = null;      // תגובות ופניות יחד; null = עוד לא נטען
+  let adminView = 'wait';     // 'wait' | 'done' | 'hidden'
+  let adminCur = null;        // key של הפריט הפתוח
+  let adminEdit = null;       // key של תשובה שנמצאת בעריכה
+  let adminConvSig = '';      // מה מוצג בשיחה; לא מציירים מחדש באמצע כתיבה אם דבר לא השתנה
+  let adminLoadSeq = 0;
+  let adminLoadError = '';
+  let adminLockUntil = 0;
+  let adminOp = null;         // הפעולה האחרונה, כל עוד אפשר לבטל אותה
+  let adminInflight = 0;
+  let adminSaving = Promise.resolve();
+  let adminFailure = null;
+  let adminToastTimer = 0;
+  let adminMenuBtn = null;
+  const adminBump = new Map();     // `${key}:${version}` -> הגרסה אחרי פעולה שלנו
+  const adminReplyKeys = new Map(); // אותו טקסט שנשלח שוב אחרי תקלה לא יתפרסם פעמיים
 
-    if (isRabbi && adminTab === 'tickets') {
-      adminTab = 'comments';
-      $$('[data-admin-tab]').forEach((b) => {
-        const on = b.dataset.adminTab === 'comments';
-        b.classList.toggle('is-on', on);
-        b.setAttribute('aria-selected', on);
-      });
-      adminCommentFilters.hidden = false;
-      adminTicketFilters.hidden = true;
+  function h(tag, props, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'onclick') node.addEventListener('click', v);
+      else if (k in node && typeof v !== 'string') node[k] = v;
+      else node.setAttribute(k, v === true ? '' : v);
     }
+    node.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false && x !== ''));
+    return node;
   }
 
-  const COMMENT_STATUS_LABEL = { pending: 'ממתינה לאישור', published: 'מפורסמת', hidden: 'מוסתרת', rejected: 'נדחתה', spam: 'ספאם' };
-  const TICKET_STATE_LABEL = { new: 'חדשה', in_progress: 'בטיפול', waiting_for_sender: 'ממתינה לפונה', resolved: 'טופלה', spam: 'ספאם' };
-  const AUTHOR_ROLE_LABEL = { guest: 'מאזין', rabbi: 'הרב', admin: 'צוות האתר' };
+  const isReported = (x) => x.kind === 'c' && x.status === 'published' && Number(x.open_reports_count) > 0;
+  const adminGroup = (x) => {
+    if (x.kind === 'c') return x.status === 'pending' || isReported(x) ? 'wait' : x.status === 'published' ? 'done' : 'hidden';
+    return OPEN_TICKET.includes(x.state) ? 'wait' : x.state === 'spam' ? 'hidden' : 'done';
+  };
+  // תשובה רשמית שפורסמה מוצגת בתוך השיחה, לא כשורה נפרדת
+  const isAdminRow = (x) => !(x.kind === 'c' && x.parent_id && x.author_role !== 'guest' && adminGroup(x) === 'done');
+  const adminFind = (key) => (adminItems || []).find((x) => x.key === key) || null;
+  const adminRootOf = (x) => (x.parent_id ? adminFind(`c:${x.parent_id}`) : x);
+  const adminName = (x) => (x.kind === 'c' ? x.display_name : x.sender_name) || 'פונה בלי שם';
+  const adminIsOwn = (m) => m.kind === 'c' && !m.temp && m.author_role === getCurrentRole() && (LOCAL_MODE || m.author_id === productionIdentity.actor_id);
+  const adminLesson = (x) => (x.media_path && app?.byId?.[x.media_path]) || null;
 
-  // מחזיר אמת אם יש טיוטה שלא נשלחה
-  function bindAdminDraft(textarea, key, initial = '') {
-    textarea.value = adminDrafts.get(key) ?? initial;
-    textarea.addEventListener('input', () => {
-      if (textarea.value.trim() && textarea.value !== initial) adminDrafts.set(key, textarea.value);
-      else adminDrafts.delete(key);
-    });
-    return adminDrafts.has(key);
+  function adminTopic(x) {
+    if (x.kind === 't') return x.category === 'improvement' ? 'הצעה לשיפור' : 'דיווח על תקלה';
+    const it = adminLesson(x);
+    return (it && app.fullName?.(it)) || x.lesson_title || 'שיעור';
+  }
+
+  function adminVisible() {
+    const q = admQuery.value.trim();
+    return (adminItems || []).filter(isAdminRow).filter((x) => (q
+      ? [adminName(x), x.body, adminTopic(x), x.reference, x.contact, x.contact_if_provided].filter(Boolean).join(' ').includes(q)
+      : adminGroup(x) === adminView));
+  }
+
+  function adminAgo(iso) {
+    const d = new Date(iso);
+    if (!iso || Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    const minutes = Math.floor((now - d) / 60000);
+    const time = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+    const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    if (minutes < 1) return 'עכשיו';
+    if (minutes < 60) return minutes === 1 ? 'לפני דקה' : `לפני ${minutes} דק׳`;
+    if (days <= 0) return `היום ${time}`;
+    if (days === 1) return `אתמול ${time}`;
+    if (days === 2) return 'לפני יומיים';
+    if (days < 7) return `לפני ${days} ימים`;
+    return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
+  }
+  const adminTime = (iso) => h('time', { datetime: iso || '', title: formatDateHe(iso) }, adminAgo(iso));
+
+  // ---- טעינה ----
+
+  async function loadAdmin() {
+    const seq = ++adminLoadSeq;
+    const role = getCurrentRole();
+    const headers = getAdminHeaders(role);
+    const [comments, tickets] = await Promise.all([
+      apiFetch('/v1/admin/comments', { headers }),
+      role === 'admin' ? apiFetch('/v1/admin/tickets', { headers }) : { items: [] },
+    ]);
+    // פעולה שעוד לא נשמרה: מה שעל המסך עדכני יותר. טוענים שוב אחרי השמירה.
+    if (seq !== adminLoadSeq || adminOp || adminInflight) return;
+    adminItems = [
+      ...(comments.items || []).map((x) => ({ ...x, kind: 'c', key: `c:${x.id}` })),
+      ...(tickets.items || []).map((x) => ({ ...x, kind: 't', key: `t:${x.id}` })),
+    ].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+    adminBump.clear();
   }
 
   async function refreshAdminBadge() {
-    if (!isLocalOrAdmin()) { adminOpenBtn.hidden = true; return; }
     const role = getCurrentRole();
-    if (role === 'guest') {
-      adminOpenBtn.hidden = true;
-      return;
-    }
+    if (!isLocalOrAdmin() || role === 'guest') { adminOpenBtn.hidden = true; return; }
     adminOpenBtn.hidden = false;
-    syncRoleUi();
+    const label = adminOpenBtn.querySelector('span');
+    if (label) label.textContent = role === 'rabbi' ? 'שאלות לרב' : 'ניהול';
     try {
-      const cmtsPromise = apiFetch('/v1/admin/comments?status=pending', { headers: getAdminHeaders(role) });
-      const repPromise =
-        role === 'admin'
-          ? apiFetch('/v1/admin/comments?status=reported', { headers: getAdminHeaders('admin') })
-          : Promise.resolve({ items: [] });
-      const tktsPromise =
-        role === 'admin'
-          ? apiFetch('/v1/admin/tickets?state=new', { headers: getAdminHeaders('admin') })
-          : Promise.resolve({ items: [] });
-      const [cmts, reps, tkts] = await Promise.all([cmtsPromise, repPromise, tktsPromise]);
-      const pCount = (cmts?.items || []).length;
-      const rCount = (reps?.items || []).length;
-      const tCount = (tkts?.items || []).length;
-      const total = role === 'admin' ? pCount + rCount + tCount : pCount;
-      adminCommentsCount.textContent = String(role === 'admin' ? pCount + rCount : pCount);
-      const repCountEl = $('#adminReportedCount');
-      if (repCountEl) {
-        repCountEl.textContent = String(rCount);
-        repCountEl.hidden = rCount <= 0;
-      }
-      adminTicketsCount.textContent = String(tCount);
-      adminPendingBadge.textContent = String(total);
-      adminPendingBadge.hidden = total <= 0;
+      await loadAdmin();
+      adminLoadError = '';
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
         productionIdentity = { role: 'guest', actor_id: null };
         adminOpenBtn.hidden = true;
-        if (!adminLayer.hidden) closeAdmin();
-      }
-    }
-  }
-
-  async function renderAdminContent() {
-    syncRoleUi();
-    const seq = ++adminRenderSeq; // מעבר מהיר בין לשוניות: תשובה איטית של הקודמת לא תדרוס את הנוכחית
-    const role = getCurrentRole();
-    adminBody.replaceChildren();
-    const loading = document.createElement('p');
-    loading.className = 'cmt-loading';
-    loading.textContent = role === 'rabbi' ? 'טוען שאלות ותגובות…' : 'טוען נתוני ניהול…';
-    adminBody.appendChild(loading);
-
-    try {
-      if (adminTab === 'comments' || role === 'rabbi') {
-        const q = adminCommentFilter ? `?status=${encodeURIComponent(adminCommentFilter)}` : '';
-        const data = await apiFetch(`/v1/admin/comments${q}`, { headers: getAdminHeaders(role) });
-        if (seq !== adminRenderSeq) return;
-        renderAdminComments(data.items || []);
-      } else {
-        const q = adminTicketFilter ? `?state=${encodeURIComponent(adminTicketFilter)}` : '';
-        const data = await apiFetch(`/v1/admin/tickets${q}`, { headers: getAdminHeaders('admin') });
-        if (seq !== adminRenderSeq) return;
-        renderAdminTickets(data.items || []);
-      }
-      refreshAdminBadge();
-    } catch (err) {
-      if (seq !== adminRenderSeq) return;
-      adminBody.replaceChildren();
-      const p = document.createElement('p');
-      p.className = 'cmt-empty';
-      p.textContent = err.message || 'שגיאה בטעינת נתוני הניהול';
-      adminBody.appendChild(p);
-    }
-  }
-
-  function renderAdminComments(items) {
-    const role = getCurrentRole();
-    const isRabbi = role === 'rabbi';
-    adminBody.replaceChildren();
-    if (!items.length) {
-      const empty = document.createElement('p');
-      empty.className = 'cmt-empty';
-      empty.textContent = 'אין תגובות בסינון הנוכחי.';
-      adminBody.appendChild(empty);
-      return;
-    }
-
-    for (const item of items) {
-      const card = document.createElement('article');
-      card.className = `admin-card status-${item.status}`;
-      card.dataset.adminCommentId = item.id;
-
-      const topRow = document.createElement('div');
-      topRow.className = 'admin-card-top';
-
-      const meta = document.createElement('div');
-      const lessonRow = document.createElement('div');
-      lessonRow.className = 'admin-lesson-row';
-      const lessonStrong = document.createElement('strong');
-      lessonStrong.className = 'admin-lesson-title';
-      lessonStrong.textContent = item.lesson_title || item.lesson_id;
-      lessonRow.appendChild(lessonStrong);
-
-      if (item.media_path) {
-        const jumpBtn = document.createElement('button');
-        jumpBtn.type = 'button';
-        jumpBtn.className = 'admin-lesson-jump';
-        jumpBtn.textContent = 'לשיעור ↗';
-        jumpBtn.addEventListener('click', () => {
+        if (!adminLayer.hidden) {
           closeAdmin();
-          openComments(item.media_path);
-        });
-        lessonRow.appendChild(jumpBtn);
+          app?.toast?.('פג תוקף הכניסה לניהול. צריך להיכנס שוב.');
+        }
+        return;
       }
-      meta.appendChild(lessonRow);
-
-      const sub = document.createElement('div');
-      sub.className = 'admin-sub';
-      sub.textContent = `מאת: ${item.display_name}${isRabbi ? '' : ` (${AUTHOR_ROLE_LABEL[item.author_role] || item.author_role})`}${item.parent_id ? ' · מענה לתגובה' : ''} · ${formatDateHe(item.created_at)}${
-        !isRabbi && item.contact_if_provided ? ` · קשר: \u2068${item.contact_if_provided}\u2069` : ''
-      }`;
-      meta.appendChild(sub);
-
-      const statusBadge = document.createElement('span');
-      statusBadge.className = `admin-status-pill is-${item.status}`;
-      statusBadge.textContent = COMMENT_STATUS_LABEL[item.status] || item.status;
-
-      topRow.appendChild(meta);
-      topRow.appendChild(statusBadge);
-      card.appendChild(topRow);
-
-      if (!isRabbi && Number(item.open_reports_count) > 0) {
-        const repAlert = document.createElement('div');
-        repAlert.className = 'admin-report-alert';
-        repAlert.textContent = `⚑ דווח ע"י משתמש (${item.open_reports_count}): ${item.report_reasons || 'דיווח ממשתמש'}`;
-        card.appendChild(repAlert);
-      }
-
-      const bodyP = document.createElement('p');
-      bodyP.className = 'cmt-body';
-      bodyP.dir = 'auto';
-      bodyP.textContent = item.body;
-      card.appendChild(bodyP);
-
-      const acts = document.createElement('div');
-      acts.className = 'admin-card-acts';
-
-      if (!isRabbi && Number(item.open_reports_count) > 0) {
-        const dismissBtn = document.createElement('button');
-        dismissBtn.type = 'button';
-        dismissBtn.className = 'btn btn-ghost btn-sm';
-        dismissBtn.dataset.adminAction = 'dismiss-reports';
-        dismissBtn.textContent = 'סימון הדיווח כתקין ✓';
-        dismissBtn.addEventListener('click', async () => {
-          dismissBtn.disabled = true;
-          try {
-            await apiFetch(`/v1/admin/comments/${encodeURIComponent(item.id)}/dismiss-reports`, {
-              method: 'POST',
-              headers: getAdminHeaders('admin'),
-            });
-            app?.toast?.('הדיווח נסגר והתגובה נשארה באתר');
-            await renderAdminContent();
-          } catch (e) {
-            app?.toast?.(e.message);
-            dismissBtn.disabled = false;
-          }
-        });
-        acts.appendChild(dismissBtn);
-      }
-
-      if (!isRabbi && item.status !== 'published') {
-        const approveBtn = document.createElement('button');
-        approveBtn.type = 'button';
-        approveBtn.className = 'btn btn-sm feedback-submit-btn';
-        approveBtn.dataset.adminAction = 'approve';
-        approveBtn.textContent = item.status === 'hidden' ? 'שחזור ופרסום' : 'אישור ופרסום';
-        approveBtn.addEventListener('click', async () => {
-          approveBtn.disabled = true;
-          try {
-            await apiFetch(`/v1/admin/comments/${encodeURIComponent(item.id)}/moderation`, {
-              method: 'POST',
-              headers: getAdminHeaders(),
-              body: { status: 'published', expected_version: item.version },
-            });
-            app?.toast?.('התגובה אושרה ופורסמה');
-            await renderAdminContent();
-            await syncVisibleCommentBadges();
-          } catch (e) {
-            app?.toast?.(e.message);
-            approveBtn.disabled = false;
-          }
-        });
-        acts.appendChild(approveBtn);
-      }
-
-      if (!isRabbi && item.status !== 'hidden') {
-        const hideBtn = document.createElement('button');
-        hideBtn.type = 'button';
-        hideBtn.className = 'btn btn-ghost btn-sm';
-        hideBtn.dataset.adminAction = 'hide';
-        hideBtn.textContent = 'הסתרה';
-        hideBtn.addEventListener('click', async () => {
-          hideBtn.disabled = true;
-          try {
-            await apiFetch(`/v1/admin/comments/${encodeURIComponent(item.id)}/moderation`, {
-              method: 'POST',
-              headers: getAdminHeaders(),
-              body: { status: 'hidden', expected_version: item.version },
-            });
-            app?.toast?.('התגובה הוסתרה (ניתן למחוק אותה לצמיתות בלשונית "מוסתרות")');
-            await renderAdminContent();
-            await syncVisibleCommentBadges();
-          } catch (e) {
-            app?.toast?.(e.message);
-            hideBtn.disabled = false;
-          }
-        });
-        acts.appendChild(hideBtn);
-      }
-
-      // מחיקה לצמיתות — זמינה למנהל בלבד ורק לאחר שהתגובה כבר במצב "מוסתרת" (hidden)
-      if (!isRabbi && item.status === 'hidden') {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn btn-sm admin-delete-btn';
-        delBtn.dataset.adminAction = 'delete';
-        delBtn.textContent = 'מחיקה לצמיתות';
-        let armed = false;
-        delBtn.addEventListener('click', async () => {
-          if (!armed) {
-            armed = true;
-            delBtn.classList.add('is-confirming');
-            delBtn.textContent = 'אישור מחיקה סופית?';
-            setTimeout(() => {
-              if (armed && delBtn.isConnected) {
-                armed = false;
-                delBtn.classList.remove('is-confirming');
-                delBtn.textContent = 'מחיקה לצמיתות';
-              }
-            }, 4000);
-            return;
-          }
-          delBtn.disabled = true;
-          try {
-            await apiFetch(
-              `/v1/admin/comments/${encodeURIComponent(item.id)}?expected_version=${encodeURIComponent(item.version)}`,
-              {
-                method: 'DELETE',
-                headers: getAdminHeaders('admin'),
-              }
-            );
-            app?.toast?.('התגובה נמחקה לצמיתות');
-            await renderAdminContent();
-            await syncVisibleCommentBadges();
-          } catch (e) {
-            app?.toast?.(e.message);
-            delBtn.disabled = false;
-          }
-        });
-        acts.appendChild(delBtn);
-      }
-
-      // עריכת תשובה עצמית בלבד (הרב על תשובותיו / דניאל על תגובותיו)
-      let selfEditBox = null;
-      if (item.author_role === role && (LOCAL_MODE || item.author_id === productionIdentity.actor_id)) {
-        const editOwnBtn = document.createElement('button');
-        editOwnBtn.type = 'button';
-        editOwnBtn.className = 'btn btn-ghost btn-sm';
-        editOwnBtn.dataset.adminAction = 'edit-own';
-        editOwnBtn.textContent = '✎ עריכת התשובה';
-        acts.appendChild(editOwnBtn);
-
-        selfEditBox = document.createElement('div');
-        selfEditBox.className = 'admin-reply-box';
-        selfEditBox.hidden = true;
-
-        const editInput = document.createElement('textarea');
-        editInput.rows = 3;
-        editInput.dir = 'auto';
-        editInput.value = item.body;
-        attachAutoGrow(editInput, 88, 240);
-        selfEditBox.appendChild(editInput);
-
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'btn btn-sm feedback-submit-btn';
-        saveBtn.textContent = 'שמירת שינויים בתשובה';
-        saveBtn.addEventListener('click', async () => {
-          const nextTxt = editInput.value.trim();
-          if (!nextTxt) return;
-          saveBtn.disabled = true;
-          try {
-            await apiFetch(`/v1/comments/${encodeURIComponent(item.id)}`, {
-              method: 'PATCH',
-              headers: getAdminHeaders(role),
-              body: { body: nextTxt, expected_version: item.version },
-            });
-            app?.toast?.('השינויים בתשובה נשמרו');
-            await renderAdminContent();
-          } catch (e) {
-            app?.toast?.(e.message);
-            saveBtn.disabled = false;
-          }
-        });
-        selfEditBox.appendChild(saveBtn);
-
-        editOwnBtn.addEventListener('click', () => {
-          selfEditBox.hidden = !selfEditBox.hidden;
-          if (!selfEditBox.hidden) {
-            editInput.value = item.body;
-            setTimeout(() => {
-              card.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-              editInput.focus();
-            }, 40);
-          }
-        });
-      }
-
-      // כפתור מענה רשמי (כמנהל או כרב). מענה לתגובת המשך מתפרסם באותו שרשור, תחת התגובה הראשית.
-      // לתגובה מוסתרת או שנדחתה השרת לא מקבל תשובה, ולכן הכפתור לא מוצג.
-      if (['pending', 'published'].includes(item.status)) {
-        const replyToggleBtn = document.createElement('button');
-        replyToggleBtn.type = 'button';
-        replyToggleBtn.className = isRabbi ? 'btn btn-sm feedback-submit-btn' : 'btn btn-ghost btn-sm';
-        replyToggleBtn.dataset.adminAction = 'reply-open';
-        replyToggleBtn.textContent = isRabbi ? 'כתיבת תשובת הרב' : 'מענה רשמי';
-        acts.appendChild(replyToggleBtn);
-
-        const replyBox = document.createElement('div');
-        replyBox.className = 'admin-reply-box';
-        replyBox.hidden = true;
-
-        const replyInput = document.createElement('textarea');
-        replyInput.rows = 3;
-        replyInput.dir = 'auto';
-        replyInput.placeholder = isRabbi
-          ? 'כתבו את תשובת הרב — תתפרסם מיד באתר תחת שאלת המאזין…'
-          : 'כתבו תשובה רשמית שתתפרסם מיד תחת התגובה…';
-        attachAutoGrow(replyInput, 88, 240);
-        const draftKey = `comment:${item.id}`;
-        if (bindAdminDraft(replyInput, draftKey)) replyBox.hidden = false;
-        replyBox.appendChild(replyInput);
-
-        const replySend = document.createElement('button');
-        let replySubmissionKey = newUuid();
-        replyInput.addEventListener('input', () => { replySubmissionKey = newUuid(); });
-        replySend.type = 'button';
-        replySend.className = 'btn btn-sm feedback-submit-btn';
-        replySend.textContent = isRabbi ? 'פרסום תשובת הרב' : 'פרסום תשובה רשמית';
-        replySend.addEventListener('click', async () => {
-          const txt = replyInput.value.trim();
-          if (!txt) return;
-          replySend.disabled = true;
-          try {
-            const currentRole = getCurrentRole();
-            // אם תגובת ההורה עדיין pending — נאשר אותה קודם כדי שהתשובה תופיע תחתיה
-            if (item.status === 'pending') {
-              const modRes = await apiFetch(`/v1/admin/comments/${encodeURIComponent(item.id)}/moderation`, {
-                method: 'POST',
-                headers: getAdminHeaders(currentRole),
-                body: { status: 'published', expected_version: item.version },
-              });
-              item.status = modRes?.comment?.status || 'published';
-              if (modRes?.comment?.version) item.version = modRes.comment.version;
-            }
-            await apiFetch('/v1/comments', {
-              method: 'POST',
-              headers: {
-                ...getAdminHeaders(currentRole),
-                'Idempotency-Key': replySubmissionKey,
-              },
-              body: {
-                lesson_id: item.lesson_id,
-                parent_id: item.parent_id || item.id,
-                display_name: currentRole === 'rabbi' ? 'הרב ולדומירסקי' : 'דניאל (צוות האתר)',
-                body: txt,
-                publish_immediately: true,
-                challenge_token: await makeChallengeToken('comment_create'),
-              },
-            });
-            adminDrafts.delete(draftKey);
-            app?.toast?.(currentRole === 'rabbi' ? 'תשובת הרב פורסמה באתר' : 'התשובה הרשמית פורסמה');
-            await renderAdminContent();
-            await syncVisibleCommentBadges();
-          } catch (e) {
-            app?.toast?.(e.message);
-            replySend.disabled = false;
-          }
-        });
-        replyBox.appendChild(replySend);
-        const privateLink = isRabbi ? null : makeContactLink(item.contact_if_provided, 'תשובה מאתר שיעורי הרב', () => replyInput.value.trim());
-        if (privateLink) acts.appendChild(privateLink);
-
-        replyToggleBtn.addEventListener('click', () => {
-          replyBox.hidden = !replyBox.hidden;
-          if (!replyBox.hidden) {
-            setTimeout(() => {
-              card.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-              replyInput.focus();
-            }, 40);
-          }
-        });
-
-        card.appendChild(acts);
-        if (selfEditBox) card.appendChild(selfEditBox);
-        card.appendChild(replyBox);
-      } else {
-        card.appendChild(acts);
-        if (selfEditBox) card.appendChild(selfEditBox);
-      }
-
-      adminBody.appendChild(card);
+      adminLoadError = error.status ? error.message : 'אין חיבור לשרת.';
     }
+    renderAdmin();
   }
 
-  function renderAdminTickets(items) {
-    adminBody.replaceChildren();
-    if (!items.length) {
-      const empty = document.createElement('p');
-      empty.className = 'cmt-empty';
-      empty.textContent = 'אין פניות פרטיות בסינון הנוכחי.';
-      adminBody.appendChild(empty);
+  function renderAdmin() {
+    const waiting = (adminItems || []).filter((x) => isAdminRow(x) && adminGroup(x) === 'wait').length;
+    adminPendingBadge.textContent = String(waiting);
+    adminPendingBadge.hidden = !waiting;
+    if (adminLayer.hidden) return;
+    if (adminCur && !adminFind(adminCur)) { adminCur = null; adminEdit = null; }
+    if (!adminCur && !ADMIN_SMALL.matches) adminCur = adminVisible()[0]?.key ?? null;
+    renderAdminList();
+    renderAdminConv();
+    if (!adminCur && adminLayer.classList.contains('is-open')) closeAdminConv();
+  }
+
+  // ---- הרשימה ----
+
+  function adminThumb(x) {
+    if (x.kind === 't') return h('span', { class: 'adm-thumb is-icon' }, makeSvgIcon(x.category === 'improvement' ? 'bulb' : 'alert'));
+    const it = adminLesson(x);
+    return it ? h('img', { class: 'adm-thumb', src: app.IMG(app.artOf(it), 160, 160), alt: '', loading: 'lazy' })
+      : h('span', { class: 'adm-thumb is-icon' }, makeSvgIcon('message'));
+  }
+
+  function adminTag(x) {
+    if (adminDrafts.has(x.key)) return ['טיוטה'];
+    if (isReported(x)) return ['דווחה', true];
+    if (['in_progress', 'waiting_for_sender'].includes(x.state)) return ['בטיפול'];
+    if (admQuery.value.trim() && adminGroup(x) !== 'wait') return [adminGroup(x) === 'done' ? (x.kind === 'c' ? 'באתר' : 'טופל') : 'מוסתר'];
+    return null;
+  }
+
+  function adminEmpty(title, sub, action) {
+    return h('div', { class: 'adm-none' }, title && h('b', null, title), sub, action);
+  }
+
+  function renderAdminList() {
+    const isRabbi = getCurrentRole() === 'rabbi';
+    const searching = !admSearch.hidden;
+    $('#adminTitle').textContent = isRabbi ? 'שאלות ותגובות' : 'תגובות ופניות';
+    const waiting = (adminItems || []).filter((x) => isAdminRow(x) && adminGroup(x) === 'wait').length;
+    const views = isRabbi ? [['wait', 'מחכה לרב'], ['done', 'באתר']] : [['wait', 'מחכה לך'], ['done', 'טופל'], ['hidden', 'מוסתר']];
+    admViews.hidden = searching;
+    admViews.replaceChildren(...views.map(([id, label]) => h('button', {
+      type: 'button', 'data-adm-view': id, 'aria-pressed': String(adminView === id),
+      onclick: () => {
+        adminView = id;
+        adminEdit = null;
+        adminCur = ADMIN_SMALL.matches ? null : adminVisible()[0]?.key ?? null;
+        admRows.scrollTop = 0;
+        renderAdmin();
+      },
+    }, label, id === 'wait' && waiting ? h('span', { class: 'n' }, String(waiting)) : null)));
+
+    const scroll = admRows.scrollTop;
+    const focusKey = admRows.contains(document.activeElement) ? document.activeElement.closest('[data-key]')?.dataset.key : null;
+    if (!adminItems) {
+      admRows.replaceChildren(adminLoadError
+        ? adminEmpty('הרשימה לא נטענה', adminLoadError, h('button', { type: 'button', class: 'adm-btn sec', onclick: () => { adminLoadError = ''; renderAdminList(); refreshAdminBadge(); } }, 'לנסות שוב'))
+        : adminEmpty('', 'טוען…'));
       return;
     }
+    const rows = adminVisible().map((x) => {
+      const on = x.key === adminCur;
+      const canApprove = !isRabbi && x.kind === 'c' && x.status === 'pending'; // הרב רק משיב; אישור אצל דניאל (26.11)
+      const tag = adminTag(x);
+      return h('div', { class: `adm-row${on ? ' is-on' : ''}${canApprove ? ' can-ok' : ''}`, 'data-key': x.key },
+        h('button', { type: 'button', class: 'adm-row-main', 'aria-current': on ? 'true' : null, onclick: () => openAdminItem(x.key) },
+          adminThumb(x),
+          h('span', { class: 'adm-row-txt' },
+            h('span', { class: 'adm-row-1' }, h('b', null, h('bdi', null, adminName(x))), adminTime(x.created_at)),
+            h('span', { class: 'adm-row-2', dir: 'auto' }, x.body),
+            h('span', { class: 'adm-row-3' }, tag && h('span', { class: `adm-tag${tag[1] ? ' is-warn' : ''}` }, tag[0]), tag && ' · ', adminTopic(x)))),
+        canApprove && h('button', { type: 'button', class: 'adm-ok', 'data-adm-ok': '', title: 'אישור ופרסום', 'aria-label': `אישור ופרסום התגובה של ${adminName(x)}`, onclick: () => adminAct('publish', x) }, makeSvgIcon('check')));
+    });
+    admRows.replaceChildren(...(rows.length ? rows : [
+      admQuery.value.trim() ? adminEmpty('לא נמצא', 'אפשר לנסות שם אחר או מילה אחרת.')
+        : adminView === 'wait' ? adminEmpty('הכול טופל', isRabbi ? 'אין תגובות שמחכות.' : 'אין תגובות או פניות שמחכות.')
+          : adminEmpty('', 'אין כאן כלום.')]));
+    admRows.scrollTop = scroll;
+    if (focusKey) ($$('[data-key]', admRows).find((r) => r.dataset.key === focusKey) || $('[data-key]', admRows))?.querySelector('button')?.focus({ preventScroll: true });
+  }
 
-    for (const tkt of items) {
-      const card = document.createElement('article');
-      card.className = `admin-card state-${tkt.state}`;
-      card.dataset.adminTicketId = tkt.id;
+  // ---- השיחה ----
 
-      const topRow = document.createElement('div');
-      topRow.className = 'admin-card-top';
+  function adminThread(x) {
+    const root = x.parent_id || x.id;
+    return adminItems
+      .filter((m) => m.kind === 'c' && (m.id === root || m.parent_id === root) && (m.key === x.key || ['pending', 'published'].includes(m.status)))
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  }
 
-      const meta = document.createElement('div');
-      const titleEl = document.createElement('strong');
-      titleEl.className = 'admin-lesson-title';
-      titleEl.textContent = `${tkt.category === 'improvement' ? 'הצעה לשיפור' : 'דיווח על תקלה'} · ${tkt.reference}`;
-      meta.appendChild(titleEl);
+  // לתגובה מוסתרת, או כזו שהתגובה הראשית שלה לא באתר, השרת לא מקבל תשובה
+  function adminCanReply(x) {
+    if (x.kind === 't') return x.state !== 'spam' && !x.reply_body;
+    return ['pending', 'published'].includes(x.status) && (!x.parent_id || adminRootOf(x)?.status === 'published');
+  }
 
-      const sub = document.createElement('div');
-      sub.className = 'admin-sub';
-      sub.textContent = `${ formatDateHe(tkt.created_at) }${tkt.sender_name ? ` · פונה: ${tkt.sender_name}` : ''}${
-        tkt.contact ? ` · חזרה: \u2068${tkt.contact}\u2069` : ''
-      }`;
-      meta.appendChild(sub);
+  function adminMessage({ name, at, body, official, muted, label, tools }) {
+    return h('article', { class: `adm-msg${official ? ' is-answer' : ''}${muted ? ' is-muted' : ''}` },
+      h('div', { class: 'adm-msg-h' }, h('b', null, h('bdi', null, name)), adminTime(at), label && h('span', null, label), ...(tools || [])),
+      h('div', { class: 'adm-msg-b', dir: 'auto' }, body));
+  }
+  const adminNote = (icon, text, warn) => h('p', { class: `adm-note${warn ? ' is-warn' : ''}` }, makeSvgIcon(icon), h('span', null, text));
+  const adminTool = (label, fn) => h('button', { type: 'button', class: 'adm-tool', onclick: fn }, label);
 
-      const badge = document.createElement('span');
-      badge.className = `admin-status-pill is-${tkt.state}`;
-      badge.textContent = TICKET_STATE_LABEL[tkt.state] || tkt.state;
+  function startAdminEdit(key) {
+    adminEdit = key;
+    renderAdminConv();
+    const box = $('#adminReply');
+    if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+  }
 
-      topRow.appendChild(meta);
-      topRow.appendChild(badge);
-      card.appendChild(topRow);
+  function renderAdminConv() {
+    const x = adminFind(adminCur);
+    const isRabbi = getCurrentRole() === 'rabbi';
+    if (!x) {
+      adminConvSig = '';
+      const clear = adminItems && adminView === 'wait' && !adminVisible().length;
+      admConv.replaceChildren(adminItems ? adminEmpty(clear ? 'הכול טופל' : 'בחרו תגובה מהרשימה', clear ? (isRabbi ? 'אין תגובות שמחכות.' : 'אין תגובות או פניות שמחכות.') : '') : '');
+      return;
+    }
+    const thread = x.kind === 'c' ? adminThread(x) : [];
+    const sig = JSON.stringify([x.key, x.version, x.status, x.state, x.reply_body, x.reply_seen_at, x.open_reports_count, adminEdit, isRabbi, adminCanReply(x), thread.map((m) => [m.key, m.version, m.status, m.body])]);
+    if (sig === adminConvSig) return;
+    const sameItem = admConv.dataset.key === x.key;
+    const hadFocus = sameItem && document.activeElement?.id === 'adminReply';
+    const keepScroll = sameItem ? $('.adm-thread', admConv)?.scrollTop : null;
+    adminConvSig = sig;
+    admConv.dataset.key = x.key;
 
-      const bodyP = document.createElement('p');
-      bodyP.className = 'cmt-body';
-      bodyP.dir = 'auto';
-      bodyP.textContent = tkt.body;
-      card.appendChild(bodyP);
+    const it = x.kind === 'c' ? adminLesson(x) : null;
+    const contact = x.kind === 't' ? x.contact : x.contact_if_provided;
+    const moreBtn = h('button', { type: 'button', class: 'adm-ib', id: 'adminItemMenuBtn', 'aria-label': 'עוד אפשרויות', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: (e) => openAdminMenu(e.currentTarget, adminItemMenu(x)) }, makeSvgIcon('more'));
+    const head = h('header', { class: `adm-cover${it ? '' : ' is-plain'}` },
+      it && h('img', { src: app.IMG(app.artOf(it), 1200, 500), alt: '' }),
+      h('button', { type: 'button', class: 'adm-ib adm-back', 'data-adm-back': '', 'aria-label': 'חזרה לרשימה', onclick: () => closeAdminConv() }, makeSvgIcon('prev')),
+      h('div', { class: 'adm-cover-txt' },
+        h('h3', null, adminTopic(x)),
+        h('p', null, ...(x.kind === 't' ? ['פנייה פרטית מאת ', h('bdi', null, adminName(x))] : [thread.length > 1 ? 'שיחה על השיעור' : 'תגובה על השיעור']))),
+      moreBtn);
 
-      const acts = document.createElement('div');
-      acts.className = 'admin-card-acts';
-
-      for (const [nextState, label] of [
-        ['in_progress', 'העברה לטיפול'],
-        ['resolved', 'סיום טיפול ✓'],
-        ['spam', 'ספאם'],
-      ]) {
-        if (tkt.state === nextState) continue;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn-ghost btn-sm';
-        btn.dataset.ticketState = nextState;
-        btn.textContent = label;
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          try {
-            await apiFetch(`/v1/admin/tickets/${encodeURIComponent(tkt.id)}`, {
-              method: 'PATCH',
-              headers: getAdminHeaders(),
-              body: { state: nextState, expected_version: tkt.version },
-            });
-            app?.toast?.('מצב הפנייה עודכן');
-            await renderAdminContent();
-          } catch (e) {
-            app?.toast?.(e.message);
-            btn.disabled = false;
-          }
-        });
-        acts.appendChild(btn);
+    const list = h('div', { class: 'adm-thread' });
+    if (x.kind === 'c') {
+      for (const m of thread) {
+        const official = m.author_role !== 'guest';
+        list.append(adminMessage({
+          name: m.display_name, at: m.created_at, body: m.body, official,
+          muted: !official && m.key !== x.key,
+          label: m.key !== x.key && m.status === 'pending' ? 'ממתינה לאישור' : null,
+          tools: m.temp ? [] : [
+            adminIsOwn(m) && adminTool('עריכה', () => startAdminEdit(m.key)),
+            !isRabbi && official && m.key !== x.key && m.status === 'published' && adminTool('הסתרה', () => adminAct('hide', m, { stay: true })),
+          ],
+        }));
       }
-
-      if (tkt.reply_body) {
-        const sent = document.createElement('div');
-        sent.className = 'admin-ticket-reply';
-        const sentMeta = document.createElement('small');
-        sentMeta.textContent = `התשובה שלך · ${formatDateHe(tkt.replied_at)} · ${tkt.reply_seen_at ? 'הפונה ראה אותה' : 'הפונה עוד לא ראה אותה'}`;
-        const sentBody = document.createElement('p');
-        sentBody.className = 'cmt-body';
-        sentBody.dir = 'auto';
-        sentBody.textContent = tkt.reply_body;
-        sent.append(sentMeta, sentBody);
-        card.appendChild(sent);
+    } else {
+      list.append(adminMessage({ name: adminName(x), at: x.created_at, body: x.body }));
+      if (x.reply_body) list.append(adminMessage({ name: 'התשובה שלך', at: x.replied_at, body: x.reply_body, official: true, tools: [adminTool('עריכה', () => startAdminEdit(x.key))] }));
+    }
+    if (isReported(x)) list.append(adminNote('flag', `${Number(x.open_reports_count) > 1 ? `${x.open_reports_count} מאזינים דיווחו` : 'מאזין דיווח'}: ${x.report_reasons || 'בלי פירוט'}. התגובה עדיין מוצגת באתר.`, true));
+    if (x.kind === 'c' && x.parent_id && !adminCanReply(x) && adminGroup(x) !== 'hidden') list.append(adminNote('info', 'התגובה הראשית בשיחה הזו מוסתרת, ולכן אי אפשר לענות כאן.'));
+    if (contact) list.append(adminNote(contactChannel(contact)?.kind === 'mail' ? 'mail' : 'message', h('span', null, 'פרטי קשר שהושארו: ', h('bdi', null, contact))));
+    if (x.kind === 't') {
+      if (x.reply_body) list.append(adminNote(x.reply_seen_at ? 'check' : 'clock', x.reply_seen_at ? 'הפונה ראה את התשובה.' : 'הפונה עוד לא ראה את התשובה.'));
+      else if (adminGroup(x) === 'wait') {
+        list.append(adminNote('info', x.site_reply
+          ? 'התשובה תחכה לפונה באתר, תחת "יצירת קשר".'
+          : `הפנייה לא נשמרה במכשיר של הפונה, ולכן הוא יראה את התשובה רק אם יקליד את מספר האסמכתא.${contactChannel(contact) ? ' עדיף לענות לו ישירות.' : ''}`));
       }
+    }
 
-      const replyBox = document.createElement('div');
-      replyBox.className = 'admin-reply-box';
-      const draftKey = `ticket:${tkt.id}`;
-      const replyInput = document.createElement('textarea');
-      replyInput.rows = 3;
-      replyInput.maxLength = 3000;
-      replyInput.dir = 'auto';
-      replyInput.placeholder = 'התשובה פרטית. רק מי ששלח את הפנייה יראה אותה.';
-      replyInput.setAttribute('aria-label', `תשובה לפנייה ${tkt.reference}`);
-      attachAutoGrow(replyInput, 88, 240);
-      replyBox.hidden = !bindAdminDraft(replyInput, draftKey, tkt.reply_body || '');
-      replyBox.appendChild(replyInput);
-
-      const contactLink = makeContactLink(tkt.contact, 'תשובה לפנייה שלכם באתר שיעורי הרב', () => replyInput.value.trim());
-      const note = document.createElement('p');
-      note.className = 'feedback-hint';
-      note.textContent = tkt.site_reply
-        ? 'התשובה תופיע לפונה באתר, תחת "יצירת קשר", עם סימון שמחכה לו תשובה.'
-        : `המכשיר של הפונה לא שמר את הפנייה, ולכן התשובה תופיע לו רק אם יקליד את מספר האסמכתא תחת "יצירת קשר".${contactLink ? ' עדיף לענות לו ישירות.' : ''}`;
-      replyBox.appendChild(note);
-
-      const replyActs = document.createElement('div');
-      replyActs.className = 'admin-card-acts';
-      const sendBtn = document.createElement('button');
-      sendBtn.type = 'button';
-      sendBtn.className = 'btn btn-sm feedback-submit-btn';
-      sendBtn.dataset.adminAction = 'ticket-reply-send';
-      sendBtn.textContent = tkt.reply_body ? 'עדכון התשובה' : 'שליחת התשובה';
-      sendBtn.addEventListener('click', async () => {
-        const txt = replyInput.value.trim();
-        if (!txt) { replyInput.focus(); return; }
-        sendBtn.disabled = true;
-        try {
-          await apiFetch(`/v1/admin/tickets/${encodeURIComponent(tkt.id)}/reply`, {
-            method: 'POST',
-            headers: getAdminHeaders(),
-            body: { body: txt, expected_version: tkt.version },
-          });
-          adminDrafts.delete(draftKey);
-          app?.toast?.('התשובה נשמרה, והפנייה עברה ל"טופלו"');
-          await renderAdminContent();
-        } catch (e) {
-          app?.toast?.(e.message);
-          sendBtn.disabled = false;
-        }
+    const foot = h('footer', { class: 'adm-comp' });
+    const editing = adminEdit ? adminFind(adminEdit) : null;
+    if (adminEdit && !editing) adminEdit = null;
+    if (editing || adminCanReply(x)) {
+      const hint = editing ? 'עריכת התשובה' : x.kind === 't' ? 'תשובה אישית לפונה' : isRabbi ? 'תשובת הרב' : 'תשובה שתופיע מתחת לתגובה';
+      const box = h('textarea', { id: 'adminReply', rows: 1, maxLength: 3000, dir: 'auto', placeholder: hint, 'aria-label': hint });
+      const key = editing ? `edit:${editing.key}` : x.key;
+      const original = editing ? (editing.kind === 't' ? editing.reply_body : editing.body) : '';
+      box.value = adminDrafts.get(key) ?? original;
+      box.addEventListener('input', () => {
+        const was = adminDrafts.has(key);
+        if (box.value.trim() && box.value !== original) adminDrafts.set(key, box.value);
+        else adminDrafts.delete(key);
+        growAdminReply();
+        renderAdminActs(x);
+        if (was !== adminDrafts.has(key)) renderAdminList();
       });
-      replyActs.appendChild(sendBtn);
-      if (contactLink) replyActs.appendChild(contactLink);
-      replyBox.appendChild(replyActs);
-
-      const replyToggle = document.createElement('button');
-      replyToggle.type = 'button';
-      replyToggle.className = tkt.reply_body ? 'btn btn-ghost btn-sm' : 'btn btn-sm feedback-submit-btn';
-      replyToggle.dataset.adminAction = 'ticket-reply-open';
-      replyToggle.textContent = tkt.reply_body ? 'עריכת התשובה' : 'מענה לפונה';
-      replyToggle.addEventListener('click', () => {
-        replyBox.hidden = !replyBox.hidden;
-        if (!replyBox.hidden) {
-          setTimeout(() => {
-            replyBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-            replyInput.focus();
-          }, 40);
-        }
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && box.value.trim()) { e.preventDefault(); $('#adminActs [data-adm-primary]')?.click(); }
       });
-      acts.prepend(replyToggle);
+      foot.append(box);
+    }
+    foot.append(h('div', { class: 'adm-acts', id: 'adminActs' }));
+    admConv.replaceChildren(head, list, foot);
+    adminActsSig = '';
+    renderAdminActs(x);
+    growAdminReply();
+    if (keepScroll !== null && keepScroll !== undefined) list.scrollTop = keepScroll;
+    else if (thread.length > 1) list.scrollTop = list.scrollHeight;
+    if (hadFocus) $('#adminReply')?.focus({ preventScroll: true });
+  }
 
-      card.appendChild(acts);
-      card.appendChild(replyBox);
-      adminBody.appendChild(card);
+  function growAdminReply() {
+    const box = $('#adminReply');
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight + 2}px`;
+    box.style.overflowY = box.scrollHeight > box.clientHeight ? 'auto' : 'hidden';
+  }
+
+  // כפתור ראשי אחד, לפי מה שיש בתיבה: ריקה = החלטה, יש טקסט = תשובה
+  let adminActsSig = '';
+  function renderAdminActs(x) {
+    const host = $('#adminActs');
+    if (!host) return;
+    const isRabbi = getCurrentRole() === 'rabbi';
+    const text = ($('#adminReply')?.value || '').trim();
+    const editing = adminEdit ? adminFind(adminEdit) : null;
+    let pri = null;  // [תווית, פעולה, רגוע, כבוי]
+    let sec = null;
+    if (editing) {
+      const original = (editing.kind === 't' ? editing.reply_body : editing.body) || '';
+      pri = ['שמירת השינויים', () => adminAct('edit', editing, { text: $('#adminReply').value.trim(), stay: true }), false, !text || text === original.trim()];
+      sec = ['ביטול', () => { adminDrafts.delete(`edit:${editing.key}`); adminEdit = null; renderAdmin(); }];
+    } else if (x.kind === 't') {
+      if (x.state === 'spam') pri = ['החזרה לרשימה', () => adminAct('reopen', x), true];
+      else if (x.reply_body) pri = adminGroup(x) === 'wait' ? ['סימון כטופל', () => adminAct('resolve', x), true] : null;
+      else if (text || adminGroup(x) === 'done') pri = ['שליחת התשובה', () => adminAct('reply', x, { text: $('#adminReply').value.trim() }), false, !text];
+      else {
+        pri = ['סימון כטופל', () => adminAct('resolve', x), true];
+        if (x.state === 'new') sec = ['אחזור לזה', () => adminAct('later', x)];
+      }
+    } else if (adminGroup(x) === 'hidden') pri = ['החזרה לאתר', () => adminAct('publish', x), true];
+    else {
+      const reply = () => adminAct('reply', x, { text: $('#adminReply').value.trim() });
+      if (isRabbi) pri = adminCanReply(x) ? ['פרסום התשובה', reply, false, !text] : null;
+      else if (x.status === 'pending') pri = text ? ['אישור ופרסום התשובה', reply] : ['אישור ופרסום', () => adminAct('publish', x)];
+      else if (isReported(x)) pri = text ? ['פרסום התשובה', reply] : ['להשאיר באתר', () => adminAct('keep', x), true];
+      else if (adminCanReply(x)) pri = ['פרסום התשובה', reply, false, !text];
+      if (!isRabbi && !text) sec = ['הסתרה', () => adminAct('hide', x)];
+    }
+    // מציירים מחדש רק כשהכפתורים באמת משתנים, לא בכל אות
+    const sig = JSON.stringify([adminConvSig, pri && [pri[0], Boolean(pri[3])], sec?.[0]]);
+    if (sig === adminActsSig) return;
+    adminActsSig = sig;
+    const contact = isRabbi || editing ? null : makeContactLink(x.kind === 't' ? x.contact : x.contact_if_provided,
+      x.kind === 't' ? 'תשובה לפנייה שלכם באתר שיעורי הרב' : 'תשובה מאתר שיעורי הרב', () => ($('#adminReply')?.value || x.reply_body || '').trim());
+    if (contact) {
+      const kind = contact.dataset.contactLink;
+      contact.className = 'adm-btn sec';
+      contact.replaceChildren(makeSvgIcon(kind === 'mail' ? 'mail' : 'message'), kind === 'mail' ? 'במייל' : kind === 'whatsapp' ? 'בווטסאפ' : 'חיוג');
+    }
+    host.replaceChildren(...[
+      pri && h('button', { type: 'button', class: `adm-btn ${pri[2] ? 'calm' : 'pri'}`, 'data-adm-primary': '', disabled: Boolean(pri[3]), onclick: pri[1] }, pri[0]),
+      sec && h('button', { type: 'button', class: 'adm-btn sec', 'data-adm-secondary': '', onclick: sec[1] }, sec[0]),
+      contact,
+    ].filter(Boolean));
+    host.hidden = !host.childElementCount;
+  }
+
+  function openAdminItem(key) {
+    if (adminCur !== key) adminEdit = null;
+    adminCur = key;
+    renderAdminList();
+    renderAdminConv();
+    if (ADMIN_SMALL.matches && !adminLayer.classList.contains('is-open')) {
+      adminLayer.classList.add('is-open');
+      app?.pushOverlay?.('admin-conv', () => closeAdminConv(true));
+      admConv.focus({ preventScroll: true });
     }
   }
 
+  function closeAdminConv(fromPop = false) {
+    if (!adminLayer.classList.contains('is-open')) return;
+    const key = adminCur;
+    adminLayer.classList.remove('is-open');
+    closeAdminMenu();
+    adminEdit = null;
+    if (ADMIN_SMALL.matches) adminCur = null;
+    if (fromPop !== true) app?.popOverlay?.('admin-conv');
+    renderAdminList();
+    $$('[data-key]', admRows).find((r) => r.dataset.key === key)?.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  // ---- פעולות, ביטול ושמירה ----
+
+  const adminVersion = (key, seen) => {
+    let v = seen;
+    while (adminBump.has(`${key}:${v}`)) v = adminBump.get(`${key}:${v}`);
+    return v;
+  };
+
+  // כל פעולה: מה משתנה על המסך (change), מה נשלח (send), ומה אומרים
+  function adminPlan(type, x, text) {
+    const role = getCurrentRole();
+    const headers = getAdminHeaders(role);
+    const seen = x.version;
+    const send = (path, method, body) => apiFetch(path, { method, headers, body: { ...body, expected_version: adminVersion(x.key, seen) }, keepalive: true });
+    const id = encodeURIComponent(x.id);
+    const moderate = (status, said) => ({ said, change: { status, open_reports_count: 0 }, send: async () => (await send(`/v1/admin/comments/${id}/moderation`, 'POST', { status })).comment.version });
+    const move = (state, said) => ({ said, change: { state }, send: async () => (await send(`/v1/admin/tickets/${id}`, 'PATCH', { state })).ticket.version });
+    switch (type) {
+      case 'publish': return moderate('published', x.status === 'pending' ? 'התגובה פורסמה' : 'התגובה חזרה לאתר');
+      case 'hide': return moderate('hidden', 'התגובה הוסתרה');
+      case 'keep': return { said: 'התגובה נשארה באתר', change: { open_reports_count: 0 }, send: async () => (await send(`/v1/admin/comments/${id}/dismiss-reports`, 'POST', {})).comment.version };
+      case 'resolve': return move('resolved', 'סומן כטופל');
+      case 'later': return move('in_progress', 'נשאר ברשימה, מסומן בטיפול');
+      case 'spam': return move('spam', 'הועבר למוסתרים');
+      case 'reopen': return move('new', 'חזר לרשימה');
+      case 'edit': return x.kind === 't'
+        ? { said: 'התשובה עודכנה', draft: `edit:${x.key}`, change: { reply_body: text, reply_seen_at: null, replied_at: new Date().toISOString(), state: 'resolved' }, send: async () => (await send(`/v1/admin/tickets/${id}/reply`, 'POST', { body: text })).ticket.version }
+        : { said: 'התשובה עודכנה', draft: `edit:${x.key}`, change: { body: text }, send: async () => (await send(`/v1/comments/${id}`, 'PATCH', { body: text })).comment.version };
+      case 'reply': {
+        if (x.kind === 't') return { said: 'התשובה נשלחה', draft: x.key, change: { reply_body: text, replied_at: new Date().toISOString(), reply_seen_at: null, state: 'resolved' }, send: async () => (await send(`/v1/admin/tickets/${id}/reply`, 'POST', { body: text })).ticket.version };
+        const replyId = `${x.key}\n${text}`;
+        if (!adminReplyKeys.has(replyId)) adminReplyKeys.set(replyId, newUuid());
+        const handles = x.status === 'pending' || isReported(x); // התשובה גם מאשרת את התגובה או סוגרת את הדיווח
+        return {
+          said: 'התשובה פורסמה', draft: x.key, change: handles ? { status: 'published', open_reports_count: 0 } : {},
+          add: { kind: 'c', key: `c:temp-${newUuid()}`, id: 'temp', temp: true, lesson_id: x.lesson_id, parent_id: x.parent_id || x.id, media_path: x.media_path, lesson_title: x.lesson_title, display_name: OFFICIAL_NAME[role], author_role: role, body: text, status: 'published', created_at: new Date().toISOString(), version: 1 },
+          send: async () => {
+            const data = await apiFetch('/v1/comments', {
+              method: 'POST', keepalive: true,
+              headers: { ...headers, 'Idempotency-Key': adminReplyKeys.get(replyId) },
+              body: {
+                lesson_id: x.lesson_id, parent_id: x.parent_id || x.id, display_name: OFFICIAL_NAME[role], body: text, publish_immediately: true,
+                ...(handles && { handles: { id: x.id, expected_version: adminVersion(x.key, seen) } }),
+              },
+            });
+            adminReplyKeys.delete(replyId);
+            return data.handled_version;
+          },
+        };
+      }
+      default: return null;
+    }
+  }
+
+  function adminAct(type, x, { text = '', stay = false } = {}) {
+    // אחרי פעולה הפריט הבא נכנס לאותו מקום על המסך: לחיצה כפולה לא תחול עליו
+    if (performance.now() < adminLockUntil) return;
+    x = adminFind(x.key); // הכפתור יכול להחזיק עותק מלפני טעינה מחדש
+    if (!x) return;
+    const plan = adminPlan(type, x, text);
+    if (!plan) return;
+    adminLockUntil = performance.now() + 700;
+    commitAdminOp();
+    const list = adminVisible();
+    const at = list.findIndex((i) => i.key === x.key);
+    const before = { cur: adminCur, edit: adminEdit, open: adminLayer.classList.contains('is-open'), view: adminView };
+    const prev = { ...x };
+    const draft = plan.draft ? adminDrafts.get(plan.draft) ?? text : null;
+
+    Object.assign(x, plan.change);
+    if (plan.add) adminItems.push(plan.add);
+    if (plan.draft) adminDrafts.delete(plan.draft);
+    if (type === 'edit') adminEdit = null;
+
+    adminOp = {
+      key: x.key, before, send: plan.send, seen: prev.version,
+      revert() {
+        const cur = adminFind(x.key);
+        if (cur) Object.assign(cur, prev);
+        if (plan.add) adminItems = adminItems.filter((i) => i.key !== plan.add.key);
+        if (plan.draft) adminDrafts.set(plan.draft, draft);
+      },
+    };
+    adminOp.timer = setTimeout(commitAdminOp, ADMIN_UNDO_MS);
+
+    const leaves = !adminVisible().some((i) => i.key === x.key);
+    const finish = () => {
+      if (adminLayer.hidden) return;
+      if (!stay && adminCur === x.key) {
+        const rest = list.filter((i) => i.key !== x.key);
+        const next = leaves || type === 'later' ? rest[at] || rest[at - 1] || (leaves ? null : x) : x;
+        adminEdit = null;
+        if (next) {
+          adminCur = next.key;
+          renderAdmin();
+          if (next.key !== x.key) admConv.focus({ preventScroll: true });
+        } else if (before.open) { closeAdminConv(); renderAdmin(); } else { adminCur = null; renderAdmin(); }
+      } else renderAdmin();
+      showAdminToast(plan.said, 'ביטול', undoAdminOp, ADMIN_UNDO_MS);
+    };
+    const row = leaves && $$('[data-key]', admRows).find((r) => r.dataset.key === x.key);
+    if (row && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      row.style.maxHeight = `${row.offsetHeight}px`;
+      void row.offsetHeight;
+      row.classList.add('is-leaving');
+      setTimeout(finish, 200);
+    } else finish();
+  }
+
+  function undoAdminOp() {
+    const op = adminOp;
+    if (!op) return;
+    adminOp = null;
+    clearTimeout(op.timer);
+    op.revert();
+    adminLockUntil = 0;
+    adminView = op.before.view;
+    adminEdit = op.before.edit;
+    if (op.before.open && op.before.cur) openAdminItem(op.before.cur);
+    else if (!ADMIN_SMALL.matches) adminCur = op.before.cur;
+    adminEdit = op.before.edit;
+    renderAdmin();
+    if (!adminInflight) refreshAdminBadge();
+  }
+
+  // שולח את הפעולה שממתינה. אם אין שמירה קודמת באוויר הבקשה יוצאת מיד, ולכן זה עובד גם כשהדף נסגר.
+  function commitAdminOp() {
+    const op = adminOp;
+    if (!op) return;
+    adminOp = null;
+    clearTimeout(op.timer);
+    if (admToast.dataset.action === 'ביטול') hideAdminToast();
+    const job = adminInflight ? adminSaving.then(op.send) : op.send();
+    adminInflight++;
+    adminSaving = job.then((version) => {
+      if (Number.isInteger(version)) adminBump.set(`${op.key}:${op.seen}`, version);
+    }, (error) => {
+      op.revert();
+      adminFailure = { key: op.key, text: !error.status ? 'אין חיבור לשרת. מה שכתבתם נשמר כאן.' : error.status === 409 ? 'משהו השתנה כאן בינתיים. הרשימה עודכנה ואפשר לנסות שוב.' : error.message };
+      if (adminOp) commitAdminOp();
+    }).then(async () => {
+      adminInflight--;
+      if (adminInflight) return;
+      if (!adminOp) await refreshAdminBadge();
+      syncVisibleCommentBadges();
+      if (adminFailure) {
+        const { key, text } = adminFailure;
+        adminFailure = null;
+        renderAdmin();
+        if (adminLayer.hidden) app?.toast?.(`לא נשמר: ${text}`);
+        else showAdminToast(`לא נשמר: ${text}`, adminFind(key) ? 'לפתוח' : '', () => { admQuery.value = ''; admSearch.hidden = true; adminView = adminGroup(adminFind(key)); openAdminItem(key); }, 12000);
+      }
+    });
+  }
+
+  function showAdminToast(text, action, fn, ms) {
+    clearTimeout(adminToastTimer);
+    admToast.dataset.action = action || '';
+    admToast.replaceChildren(h('span', null, text), action ? h('button', { type: 'button', onclick: () => { hideAdminToast(); fn(); } }, action) : '');
+    const foot = $('.adm-comp', admConv);
+    const overConv = !ADMIN_SMALL.matches || adminLayer.classList.contains('is-open');
+    admToast.style.setProperty('--adm-toast-b', `${foot && overConv ? foot.offsetHeight + 18 : 24}px`);
+    admToast.hidden = false;
+    adminToastTimer = setTimeout(hideAdminToast, ms);
+  }
+  function hideAdminToast() {
+    clearTimeout(adminToastTimer);
+    admToast.hidden = true;
+    admToast.dataset.action = '';
+  }
+
+  // ---- תפריטים ----
+
+  function closeAdminMenu(refocus) {
+    if (admMenu.hidden) return;
+    admMenu.hidden = true;
+    adminMenuBtn?.setAttribute('aria-expanded', 'false');
+    if (refocus) adminMenuBtn?.focus();
+    adminMenuBtn = null;
+  }
+
+  function openAdminMenu(btn, entries) {
+    const same = adminMenuBtn === btn;
+    closeAdminMenu();
+    if (same) return;
+    admMenu.replaceChildren(...entries.filter(Boolean).map(({ icon, label, run, href, danger, ask }) => {
+      if (!run && !href) return h('p', null, label);
+      const node = h(href ? 'a' : 'button', { class: danger ? 'is-danger' : null, ...(href ? { href, target: '_blank', rel: 'noopener' } : { type: 'button' }) }, makeSvgIcon(icon), h('span', null, label));
+      let asked = !ask;
+      node.addEventListener('click', () => {
+        if (!asked) { asked = true; node.lastChild.textContent = ask; return; }
+        closeAdminMenu(true);
+        run?.();
+      });
+      return node;
+    }));
+    admMenu.hidden = false;
+    adminMenuBtn = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    const r = btn.getBoundingClientRect();
+    const own = adminLayer.getBoundingClientRect();
+    admMenu.style.top = `${r.bottom - own.top + 6}px`;
+    admMenu.style.left = `${Math.max(8, Math.min(r.left - own.left, own.width - admMenu.offsetWidth - 8))}px`;
+    $('button, a', admMenu)?.focus({ preventScroll: true });
+  }
+
+  function adminItemMenu(x) {
+    const isRabbi = getCurrentRole() === 'rabbi';
+    const group = adminGroup(x);
+    if (x.kind === 't') {
+      return [
+        group === 'wait' && { icon: 'check', label: 'סימון כטופל', run: () => adminAct('resolve', x) },
+        group === 'wait' && { icon: 'x', label: 'ספאם', run: () => adminAct('spam', x) },
+        group === 'done' && { icon: 'reply', label: 'החזרה למחכה לך', run: () => adminAct('reopen', x) },
+        { label: h('span', null, 'מספר אסמכתא', h('bdi', { dir: 'ltr' }, x.reference)) },
+      ];
+    }
+    return [
+      x.media_path && { icon: 'book', label: 'פתיחת השיעור', href: `/?open_comments=${encodeURIComponent(x.media_path)}` },
+      !isRabbi && group !== 'hidden' && { icon: 'x', label: 'הסתרה', run: () => adminAct('hide', x) },
+      !isRabbi && x.status === 'hidden' && { icon: 'trash', label: 'מחיקה לצמיתות', danger: true, ask: 'בטוח? אי אפשר לבטל', run: () => deleteAdminComment(x) },
+    ];
+  }
+
+  async function deleteAdminComment(x) {
+    commitAdminOp();
+    await adminSaving;
+    const version = adminFind(x.key)?.version ?? x.version;
+    try {
+      await apiFetch(`/v1/admin/comments/${encodeURIComponent(x.id)}?expected_version=${encodeURIComponent(version)}`, { method: 'DELETE', headers: getAdminHeaders('admin') });
+      adminItems = adminItems.filter((i) => i.key !== x.key && i.parent_id !== x.id);
+      if (adminCur === x.key) adminCur = null;
+      renderAdmin();
+      showAdminToast('התגובה נמחקה לצמיתות', '', null, 4000);
+    } catch (e) {
+      showAdminToast(`לא נמחק: ${e.status ? e.message : 'אין חיבור לשרת.'}`, '', null, 8000);
+    }
+    refreshAdminBadge();
+  }
+
+  async function exportAdminBackup() {
+    try {
+      const snap = await apiFetch('/v1/admin/exports', { method: 'POST', headers: getAdminHeaders() });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' }));
+      const a = h('a', { href: url, download: `shiurim-community-backup-${new Date().toISOString().slice(0, 10)}.json` });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showAdminToast('קובץ הגיבוי ירד', '', null, 4000);
+    } catch (e) {
+      showAdminToast(e.status ? e.message : 'הגיבוי לא ירד. אין חיבור לשרת.', '', null, 8000);
+    }
+  }
+
+  $('#adminMainMenuBtn')?.addEventListener('click', (e) => openAdminMenu(e.currentTarget, [
+    { icon: 'cont', label: 'רענון הרשימה', run: () => { commitAdminOp(); adminSaving.then(refreshAdminBadge).then(() => { if (adminLoadError) showAdminToast(adminLoadError, '', null, 5000); }); } },
+    getCurrentRole() === 'admin' && { icon: 'download', label: 'הורדת גיבוי', run: exportAdminBackup },
+    { icon: document.documentElement.dataset.theme === 'day' ? 'moon' : 'sun', label: document.documentElement.dataset.theme === 'day' ? 'מצב לילה' : 'מצב יום', run: () => $('#themeBtn')?.click() },
+    { icon: 'home', label: 'חזרה לאתר', run: () => closeAdmin() },
+  ]));
+
+  function setAdminSearch(on) {
+    admSearch.hidden = !on;
+    $('#adminSearchBtn').setAttribute('aria-expanded', String(on));
+    admQuery.value = '';
+    renderAdmin();
+    (on ? admQuery : $('#adminSearchBtn')).focus();
+  }
+  $('#adminSearchBtn')?.addEventListener('click', () => setAdminSearch(admSearch.hidden));
+  $('#adminSearchClose')?.addEventListener('click', () => setAdminSearch(false));
+  admQuery?.addEventListener('input', () => renderAdminList());
+  adminLayer?.addEventListener('click', (e) => {
+    if (!admMenu.hidden && !admMenu.contains(e.target) && !adminMenuBtn?.contains(e.target)) closeAdminMenu();
+  });
+
+  // ---- פתיחה וסגירה ----
+
+  let adminInert = [];
   async function openAdmin(triggerEl) {
     if (!LOCAL_MODE) {
       await productionReady;
@@ -2189,97 +2247,66 @@
         return;
       }
     }
-    adminReturnFocus = triggerEl || document.activeElement;
-    resetSheet(adminLayer);
-    adminLayer.hidden = false;
-    document.body.classList.add('feedback-open');
-    app?.pushOverlay?.('admin', () => closeAdmin(true));
-    renderAdminContent();
+    if (adminLayer.hidden) {
+      adminReturnFocus = triggerEl || document.activeElement;
+      adminView = 'wait';
+      adminCur = null;
+      adminEdit = null;
+      admSearch.hidden = true;
+      admQuery.value = '';
+      adminLayer.dataset.role = getCurrentRole();
+      adminLayer.hidden = false;
+      adminInert = [...document.body.children].filter((el) => el !== adminLayer && el.id !== 'toast' && !el.inert);
+      adminInert.forEach((el) => { el.inert = true; });
+      document.body.classList.add('feedback-open');
+      app?.pushOverlay?.('admin', () => closeAdmin(true));
+      fitAdminToKeyboard();
+    }
+    renderAdmin();
+    if (!adminOp && !adminInflight) refreshAdminBadge();
   }
 
   function closeAdmin(fromPop = false) {
-    resetSheet(adminLayer);
+    if (adminLayer.hidden) return;
+    commitAdminOp();
+    closeAdminMenu();
+    hideAdminToast();
+    if (adminLayer.classList.contains('is-open')) closeAdminConv(fromPop);
     adminLayer.hidden = true;
+    adminConvSig = '';
+    adminInert.forEach((el) => { el.inert = false; });
+    adminInert = [];
     if (fromPop !== true) app?.popOverlay?.('admin');
-    if (commentsLayer.hidden && feedback.hidden) {
-      document.body.classList.remove('feedback-open');
-    }
-    if (location.hash === '#/admin') {
-      history.replaceState(history.state, '', location.pathname + location.search);
-    }
-    if (adminReturnFocus && adminReturnFocus.isConnected) {
-      adminReturnFocus.focus();
-    }
+    if (commentsLayer.hidden && feedback.hidden) document.body.classList.remove('feedback-open');
+    if (location.hash === '#/admin') history.replaceState(history.state, '', location.pathname + location.search);
+    if (adminReturnFocus && adminReturnFocus.isConnected) adminReturnFocus.focus();
   }
 
+  // המקלדת בטלפון מכסה את תחתית הדף; מקצרים את המסך לגובה שנשאר, כך שהשאלה והתיבה נראות יחד
+  function fitAdminToKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv || adminLayer.hidden) return;
+    const keyboard = ADMIN_SMALL.matches && vv.scale < 1.05 && window.innerHeight - vv.height > 120;
+    adminLayer.style.setProperty('--adm-h', keyboard ? `${vv.height}px` : '100%');
+    adminLayer.style.setProperty('--adm-top', keyboard ? `${vv.offsetTop}px` : '0px');
+  }
+  window.visualViewport?.addEventListener('resize', fitAdminToKeyboard);
+  window.visualViewport?.addEventListener('scroll', fitAdminToKeyboard);
+  ADMIN_SMALL.addEventListener('change', () => { closeAdminMenu(); if (!adminLayer.hidden) renderAdmin(); });
+  window.addEventListener('pagehide', commitAdminOp);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) commitAdminOp(); });
+
   adminOpenBtn?.addEventListener('click', (e) => openAdmin(e.currentTarget));
-  $('#adminClose')?.addEventListener('click', closeAdmin);
-  adminLayer?.addEventListener('click', (e) => {
-    if (e.target === adminLayer) closeAdmin();
-  });
-  adminRoleSelect?.addEventListener('change', () => {
-    syncRoleUi();
-    renderAdminContent();
-  });
 
-  $$('[data-admin-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      adminTab = btn.dataset.adminTab;
-      $$('[data-admin-tab]').forEach((b) => {
-        const on = b === btn;
-        b.classList.toggle('is-on', on);
-        b.setAttribute('aria-selected', on);
-      });
-      adminCommentFilters.hidden = adminTab !== 'comments';
-      adminTicketFilters.hidden = adminTab !== 'tickets';
-      renderAdminContent();
-    });
-  });
-
-  $$('[data-cmt-filter]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      adminCommentFilter = btn.dataset.cmtFilter;
-      $$('[data-cmt-filter]').forEach((b) => b.classList.toggle('is-on', b === btn));
-      renderAdminContent();
-    });
-  });
-
-  $$('[data-tkt-filter]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      adminTicketFilter = btn.dataset.tktFilter;
-      $$('[data-tkt-filter]').forEach((b) => b.classList.toggle('is-on', b === btn));
-      renderAdminContent();
-    });
-  });
-
-  $('#adminExportBtn')?.addEventListener('click', async () => {
-    try {
-      const snap = await apiFetch('/v1/admin/exports', {
-        method: 'POST',
-        headers: getAdminHeaders(),
-      });
-      const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `shiurim-community-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      app?.toast?.('קובץ הגיבוי הורד בהצלחה');
-    } catch (e) {
-      app?.toast?.(e.message || 'שגיאה בייצוא הגיבוי');
-    }
-  });
-
-  // סגירה ב-Escape של כל שכבה פתוחה
+  // Escape: במסך הניהול סוגר תפריט, חיפוש או עריכה, אבל לא את המסך עצמו; בשאר החלוניות סוגר אותן
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (!adminLayer.hidden) {
       e.preventDefault();
       e.stopPropagation();
-      closeAdmin();
+      if (!admMenu.hidden) closeAdminMenu(true);
+      else if (!admSearch.hidden) setAdminSearch(false);
+      else if (adminEdit) { adminEdit = null; renderAdmin(); }
     } else if (!commentsLayer.hidden) {
       e.preventDefault();
       e.stopPropagation();
@@ -2293,14 +2320,12 @@
 
   installSheetGesture(feedback, closeContact);
   installSheetGesture(commentsLayer, closeComments);
-  installSheetGesture(adminLayer, closeAdmin);
 
   // ---------- 5. אתחול וחיבור ל-app.js ----------
 
   function init(shiurimApp) {
     app = shiurimApp;
     if (!LOCAL_MODE) {
-      if (adminRoleSelect) adminRoleSelect.hidden = true;
       productionReady = Promise.all([
         apiFetch('/v1/config').then(config => { productionConfig = config; }).catch(() => {}),
         refreshIdentity(),
