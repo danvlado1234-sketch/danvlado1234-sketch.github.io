@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210b">
+<link rel="stylesheet" href="style.css?v=20261217a">
 </head>
 <body>
 <div class="shell">
@@ -75,7 +75,7 @@
         <button class="chip" data-f="i">עיון</button>
       </div>
       <button class="contact-trigger" id="contactOpen" aria-haspopup="dialog" aria-controls="feedback" aria-label="יצירת קשר" title="יצירת קשר">
-        <svg class="i" aria-hidden="true"><use href="#i-message"/></svg><span>יצירת קשר</span>
+        <svg class="i" aria-hidden="true"><use href="#i-message"/></svg><span>יצירת קשר</span><b class="cmt-badge" id="contactReplyBadge" hidden>0</b>
       </button>
       <button class="contact-trigger admin-trigger" id="adminOpen" type="button" hidden aria-haspopup="dialog" aria-controls="adminLayer" aria-label="ניהול תגובות ופניות" title="ניהול תגובות ופניות">
         <svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>ניהול</span><b class="cmt-badge" id="adminPendingBadge" hidden>0</b>
@@ -234,21 +234,28 @@
     <header class="feedback-head"><div class="sheet-head-title"><span class="comments-kicker" id="feedbackKicker">פנייה לצוות האתר</span><h2 id="feedbackTitle">יצירת קשר</h2></div><button class="ib" id="feedbackClose" type="button" aria-label="סגירת חלונית יצירת קשר"><svg class="i"><use href="#i-x"/></svg></button></header>
     <p class="feedback-context" id="feedbackContext">פנייה פרטית לצוות האתר — אינה מתפרסמת באתר.</p>
     <div class="contact-choices" id="contactChoices">
+      <div class="my-tickets" id="myTicketsList" aria-live="polite" hidden></div>
       <button class="contact-choice" type="button" data-contact-type="mail" style="--tone: oklch(0.7 0.12 250)"><span class="contact-choice-icon"><svg class="i"><use href="#i-mail"/></svg></span><span><b>קבלת השיעורים במייל</b><small>הצטרפות לרשימת התפוצה. כל שיעור חדש יגיע אליכם למייל</small></span><svg class="i contact-arrow"><use href="#i-next"/></svg></button>
       <button class="contact-choice" type="button" data-contact-type="bug" style="--tone: oklch(0.68 0.16 30)"><span class="contact-choice-icon"><svg class="i"><use href="#i-alert"/></svg></span><span><b>דיווח על תקלה</b><small>בעיה בהאזנה, טעות בסיכום או משהו באתר שלא עובד</small></span><svg class="i contact-arrow"><use href="#i-next"/></svg></button>
       <button class="contact-choice" type="button" data-contact-type="improvement" style="--tone: var(--accent)"><span class="contact-choice-icon"><svg class="i"><use href="#i-bulb"/></svg></span><span><b>הצעה לשיפור</b><small>רעיון, בקשה או שיפור שיקל על הלימוד וההאזנה</small></span><svg class="i contact-arrow"><use href="#i-next"/></svg></button>
       <button class="contact-choice" type="button" data-contact-type="whatsapp" style="--tone: oklch(0.7 0.15 150)"><span class="contact-choice-icon"><svg class="i"><use href="#i-whatsapp"/></svg></span><span><b>פנייה בווטסאפ</b><small>מעבר לוואטסאפ לשליחת הודעה ישירה לדניאל</small></span><svg class="i contact-arrow"><use href="#i-next"/></svg></button>
       <p class="contact-note"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>דיווחי תקלה והצעות לשיפור נשמרים במערכת הפניות הפרטית של האתר.</p>
+      <button class="feedback-back ticket-lookup-toggle" id="ticketLookupToggle" type="button">בדיקת תשובה לפי מספר אסמכתא</button>
+      <form class="ticket-lookup" id="ticketLookup" hidden novalidate>
+        <label class="feedback-input"><span>מספר האסמכתא</span><input id="ticketLookupInput" type="text" maxlength="30" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="REF-"></label>
+        <button class="btn btn-ghost" id="ticketLookupBtn" type="submit">בדיקה</button>
+        <p class="feedback-error" id="ticketLookupError" role="alert" hidden></p>
+      </form>
     </div>
     <form id="feedbackForm" hidden novalidate>
       <button class="feedback-back" id="feedbackBack" type="button"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg>סוג פנייה אחר</button>
       <div class="feedback-grid">
         <label class="feedback-input"><span>שם (רשות)</span><input id="feedbackSender" type="text" maxlength="60" dir="auto" placeholder="איך לפנות אליכם?"></label>
-        <label class="feedback-input"><span>טלפון או אימייל לחזרה (רשות)</span><input id="feedbackContact" type="text" maxlength="120" dir="auto" placeholder="רק אם תרצו שנחזור אליכם"></label>
+        <label class="feedback-input"><span>טלפון או אימייל לחזרה (רשות)</span><input id="feedbackContact" type="text" maxlength="120" dir="auto" placeholder="מייל או מספר טלפון"></label>
       </div>
-      <label class="feedback-field"><span>תוכן הפנייה *</span><textarea id="feedbackText" rows="5" maxlength="2000" required dir="auto" aria-label="תוכן הפנייה"></textarea></label>
+      <label class="feedback-field"><span>תוכן הפנייה *</span><textarea id="feedbackText" rows="5" maxlength="5000" required dir="auto" aria-label="תוכן הפנייה"></textarea></label>
       <p class="feedback-error" id="feedbackError" role="alert" hidden></p>
-      <p class="feedback-hint" id="feedbackHint">הפנייה נשמרת באופן פרטי וגלויה רק למנהלי האתר.</p>
+      <p class="feedback-hint" id="feedbackHint">הפנייה פרטית וגלויה רק למנהלי האתר. התשובה תופיע כאן, תחת ״יצירת קשר״. אם תשאירו מייל או טלפון, נוכל לענות גם שם.</p>
       <button class="btn feedback-submit-btn" id="feedbackSubmitBtn" type="submit"><svg class="i"><use href="#i-check"/></svg><span>שליחת פנייה</span></button>
     </form>
     <div id="feedbackWhatsappView" hidden>
@@ -285,7 +292,7 @@
     <div class="feedback-success" id="feedbackSuccess" hidden>
       <div class="feedback-success-icon"><svg class="i"><use href="#i-check"/></svg></div>
       <h3>הפנייה נשמרה במערכת</h3>
-      <p>תודה! הפנייה התקבלה ותטופל בידי צוות האתר.</p>
+      <p>תודה! כשנענה, התשובה תופיע כאן, תחת ״יצירת קשר״ במכשיר הזה. ממכשיר אחר אפשר לבדוק לפי מספר האסמכתא.</p>
       <div class="feedback-ref-box"><span>מספר אסמכתא למעקב:</span><code id="feedbackRefCode" dir="ltr">REF-0000</code></div>
       <div class="feedback-success-acts">
         <button class="btn btn-ghost" id="feedbackNewBtn" type="button">פנייה נוספת</button>
@@ -322,7 +329,7 @@
         <label class="feedback-input"><span>שם להצגה *</span><input id="commentAuthor" type="text" maxlength="60" required dir="auto" placeholder="השם שיופיע לצד התגובה"></label>
         <label class="feedback-input"><span>טלפון / אימייל (רשות, לא יפורסם)</span><input id="commentContact" type="text" maxlength="120" dir="auto" placeholder="לצוות האתר בלבד"></label>
       </div>
-      <label class="feedback-field"><span>תוכן התגובה או השאלה *</span><textarea id="commentBody" rows="4" maxlength="1500" required dir="auto" placeholder="שאלה, הארה או נקודה למחשבה על השיעור…"></textarea></label>
+      <label class="feedback-field"><span>תוכן התגובה או השאלה *</span><textarea id="commentBody" rows="4" maxlength="3000" required dir="auto" placeholder="שאלה, הארה או נקודה למחשבה על השיעור…"></textarea></label>
       <p class="feedback-error" id="commentError" role="alert" hidden></p>
       <p class="feedback-hint">התגובה נשמרת ומפורסמת באתר לאחר אישור קצר, כדי לשמור על שיח תורני מכובד.</p>
       <div class="comments-form-acts">
@@ -424,10 +431,10 @@
   </defs>
 </svg>
 
-<script src="gen.js?v=20261210b"></script>
-<script src="community-config.js?v=20261210b"></script>
-<script src="community.js?v=20261210b"></script>
-<script src="analytics.js?v=20261210b"></script>
-<script src="live.js?v=20261210b"></script>
+<script src="gen.js?v=20261217a"></script>
+<script src="community-config.js?v=20261217a"></script>
+<script src="community.js?v=20261217a"></script>
+<script src="analytics.js?v=20261217a"></script>
+<script src="live.js?v=20261217a"></script>
 </body>
 </html>

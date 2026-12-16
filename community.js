@@ -26,18 +26,22 @@
   let currentReplyTo = null; // { id, name }
   let activeRequestSeq = 0;
   let commentsReturnFocus = null;
+  let commentsShown = 0;
   let commentIdempotencyKey = null;
 
   // מצב חלונית יצירת קשר (פניות פרטיות)
   let contactKind = null; // 'bug' | 'improvement' | 'whatsapp'
   let contactReturnFocus = null;
   let ticketIdempotencyKey = null;
+  let ticketKeyKind = null;
 
   // מצב מסך ניהול
   let adminReturnFocus = null;
   let adminTab = 'comments'; // 'comments' | 'tickets'
   let adminCommentFilter = 'pending';
   let adminTicketFilter = 'new';
+  let adminRenderSeq = 0;
+  const adminDrafts = new Map(); // טקסט תשובה שנכתב ועוד לא נשלח; נשמר כשהרשימה נטענת מחדש
 
   function newUuid() {
     if (crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -60,6 +64,13 @@
     }
   }
 
+  // התצורה נטענת בעליית האתר. אם הרשת נפלה באותו רגע, מנסים שוב כשצריך אותה ולא חוסמים את הטפסים עד רענון.
+  async function ensureConfig() {
+    await productionReady;
+    if (!productionConfig) productionConfig = await apiFetch('/v1/config').catch(() => null);
+    return productionConfig;
+  }
+
   function loadTurnstileScript() {
     if (window.turnstile) return Promise.resolve();
     if (!turnstileScript) {
@@ -80,7 +91,7 @@
 
   function preloadTurnstile() {
     if (LOCAL_MODE || window.turnstile || turnstileScript) return;
-    productionReady.then(() => {
+    ensureConfig().then(() => {
       if (!productionConfig?.turnstile_sitekey || window.turnstile || turnstileScript) return;
       loadTurnstileScript().catch(() => {});
     });
@@ -90,6 +101,7 @@
     if (LOCAL_MODE) return `pass:${action}:${newUuid()}`;
     await productionReady;
     if (action === 'comment_create' && productionIdentity.role !== 'guest') return '';
+    await ensureConfig();
     if (!productionConfig?.turnstile_sitekey) throw new Error('אימות הטופס אינו זמין כרגע. הטקסט נשמר.');
     await loadTurnstileScript();
     const target = container || (action === 'ticket_create' ? $('#feedbackForm') : $('#commentsForm'));
@@ -164,7 +176,7 @@
       productionIdentity = identity.authenticated === true && ['admin', 'rabbi'].includes(identity.role)
         ? identity : { role: 'guest', actor_id: null };
     } catch {
-      productionIdentity = { role: 'guest', actor_id: null };
+      return; // תקלת רשת אינה יציאה מהחשבון: לא סוגרים את מסך הניהול באמצע כתיבה
     }
     adminOpenBtn.hidden = !isLocalOrAdmin();
     if (isLocalOrAdmin()) await refreshAdminBadge();
@@ -294,6 +306,47 @@
     }
   }
 
+  // ---------- פרטי קשר: זיהוי מייל או טלפון, וקישור לתשובה פרטית ----------
+
+  function contactChannel(contact) {
+    const raw = String(contact || '');
+    const email = raw.match(/[^\s@<>"'(),;:\\[\]]+@[^\s@<>"'(),;:\\[\]]+\.[^\s@<>"'(),;:\\[\]]{2,}/);
+    if (email) return { kind: 'mail', value: email[0].replace(/\.+$/, '') };
+    const phone = raw.match(/(?:\+|00)?\d[\d\s().-]{6,}\d/);
+    if (!phone) return null;
+    const international = /^(?:\+|00)/.test(phone[0]);
+    const digits = phone[0].replace(/\D/g, '').replace(/^00/, '');
+    if (digits.length < 9 || digits.length > 15) return null;
+    if (/^05\d{8}$/.test(digits)) return { kind: 'whatsapp', value: `972${digits.slice(1)}` };
+    if (/^9725\d{8}$/.test(digits) || (international && !digits.startsWith('972'))) return { kind: 'whatsapp', value: digits };
+    return { kind: 'tel', value: international ? `+${digits}` : digits };
+  }
+
+  const CONTACT_INVALID = 'בשדה החזרה אפשר לכתוב מייל או טלפון, או להשאיר אותו ריק.';
+
+  // קישור שפותח מייל, ווטסאפ או חיוג לפונה עם הטקסט שנכתב. השליחה עצמה נעשית שם, ביד.
+  function makeContactLink(contact, subject, getText) {
+    const channel = contactChannel(contact);
+    if (!channel) return null;
+    const link = document.createElement('a');
+    link.className = 'btn btn-ghost btn-sm';
+    link.dataset.contactLink = channel.kind;
+    link.rel = 'noopener noreferrer';
+    const update = () => {
+      const body = encodeURIComponent(getText());
+      const subj = encodeURIComponent(subject);
+      if (channel.kind === 'whatsapp') link.href = `https://wa.me/${channel.value}?text=${body}`;
+      else if (channel.kind === 'tel') link.href = `tel:${channel.value}`;
+      else if (matchMedia('(pointer: coarse)').matches) link.href = `mailto:${encodeURIComponent(channel.value)}?subject=${subj}&body=${body}`;
+      else link.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(channel.value)}&su=${subj}&body=${body}`;
+      if (link.href.startsWith('https:')) link.target = '_blank';
+    };
+    link.textContent = channel.kind === 'mail' ? 'פתיחת מייל לפונה' : channel.kind === 'whatsapp' ? 'פתיחת ווטסאפ לפונה' : 'חיוג לפונה';
+    link.addEventListener('click', update);
+    update();
+    return link;
+  }
+
   // ---------- 1. סנכרון מוני תגובות בדפי הסדרות ובנגן ----------
 
   async function syncVisibleCommentBadges() {
@@ -316,11 +369,15 @@
     if (!itemsPayload.length) return;
 
     try {
-      const res = await apiFetch('/v1/comment-counts/by-media', {
-        method: 'POST',
-        body: { items: itemsPayload.slice(0, 60) },
-      });
-      const counts = (res && res.counts) || {};
+      // השרת מקבל עד 60 שיעורים בבקשה
+      const counts = {};
+      for (let i = 0; i < itemsPayload.length; i += 60) {
+        const res = await apiFetch('/v1/comment-counts/by-media', {
+          method: 'POST',
+          body: { items: itemsPayload.slice(i, i + 60) },
+        });
+        Object.assign(counts, res?.counts);
+      }
       for (const el of badgeEls) {
         const cnt = Number(counts[el.dataset.cmtBadge] || 0);
         el.textContent = String(cnt);
@@ -406,6 +463,14 @@
 
   attachAutoGrow(commentBody, 96, 260);
 
+  // לרב ולמנהל השרת קובע את השם; ממלאים אותו כדי שהטופס לא ידרוש שם מיותר
+  function fillOfficialName() {
+    const role = getCurrentRole();
+    if (role === 'rabbi') commentAuthor.value = 'הרב ולדומירסקי';
+    else if (role === 'admin') commentAuthor.value = 'דניאל (צוות האתר)';
+    return role !== 'guest';
+  }
+
   function setReplyTarget(replyObj) {
     currentReplyTo = replyObj || null;
     commentIdempotencyKey = newUuid();
@@ -414,9 +479,7 @@
       commentsReplyBanner.hidden = false;
       commentsReplyTarget.textContent = `מענה לתגובה של ${currentReplyTo.name}`;
       commentsForm.hidden = false;
-      if (getCurrentRole() === 'rabbi' && (!commentAuthor.value.trim() || commentAuthor.value === 'דניאל (צוות האתר)')) {
-        commentAuthor.value = 'הרב ולדומירסקי';
-      }
+      fillOfficialName();
       setTimeout(() => {
         commentsForm.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
         commentBody.focus();
@@ -712,20 +775,26 @@
     return card;
   }
 
-  function renderCommentsList(items) {
-    commentsList.replaceChildren();
-    let totalVisible = 0;
+  // data: תשובת השרת (עמוד של 20 תגובות ראשיות). append: הוספת עמוד נוסף לרשימה הקיימת
+  function renderCommentsList(data, lessonId, append = false) {
+    const items = data?.items || [];
+    if (!append) {
+      commentsList.replaceChildren();
+      commentsShown = 0;
+    }
     for (const root of items) {
-      totalVisible += 1 + (Array.isArray(root.replies) ? root.replies.length : 0);
+      commentsShown += 1 + (Array.isArray(root.replies) ? root.replies.length : 0);
     }
     commentsCountLabel.textContent =
-      totalVisible === 0
+      commentsShown === 0
         ? 'עדיין אין תגובות מפורסמות לשיעור זה'
-        : totalVisible === 1
+        : data.next_cursor
+        ? `${commentsShown} התגובות האחרונות`
+        : commentsShown === 1
         ? 'תגובה אחת'
-        : `${totalVisible} תגובות`;
+        : `${commentsShown} תגובות`;
 
-    if (items.length === 0) {
+    if (commentsShown === 0) {
       const empty = document.createElement('div');
       empty.className = 'cmt-empty';
       empty.textContent = 'היו הראשונים להוסיף הארה, שאלה או נקודה למחשבה על השיעור.';
@@ -735,6 +804,26 @@
 
     for (const root of items) {
       commentsList.appendChild(createCommentCardDom(root, false));
+    }
+    if (data.next_cursor) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn btn-ghost cmt-more';
+      more.textContent = 'תגובות קודמות';
+      more.addEventListener('click', async () => {
+        more.disabled = true;
+        const reqSeq = activeRequestSeq;
+        try {
+          const next = await apiFetch(`/v1/lessons/${encodeURIComponent(lessonId)}/comments?cursor=${encodeURIComponent(data.next_cursor)}`);
+          if (reqSeq !== activeRequestSeq || !more.isConnected) return;
+          more.remove();
+          renderCommentsList(next, lessonId, true);
+        } catch (err) {
+          app?.toast?.(err.message || 'לא ניתן לטעון תגובות כרגע');
+          more.disabled = false;
+        }
+      });
+      commentsList.appendChild(more);
     }
   }
 
@@ -791,10 +880,7 @@
     }
 
     // שמירת שם המגיב במכשיר לנוחות (או מילוי אוטומטי כשמחוברים כרב)
-    const activeRole = getCurrentRole();
-    if (activeRole === 'rabbi' && (!commentAuthor.value || commentAuthor.value === 'דניאל (צוות האתר)')) {
-      commentAuthor.value = 'הרב ולדומירסקי';
-    } else {
+    if (!fillOfficialName()) {
       const savedName = localStorage.getItem('shiurim.commentAuthor') || '';
       if (savedName && !commentAuthor.value) commentAuthor.value = savedName;
     }
@@ -819,7 +905,7 @@
 
       const data = await apiFetch(`/v1/lessons/${encodeURIComponent(lessonId)}/comments`);
       if (reqSeq !== activeRequestSeq) return;
-      renderCommentsList(data.items || []);
+      renderCommentsList(data, lessonId);
     } catch (err) {
       if (reqSeq !== activeRequestSeq) return;
       commentsCountLabel.textContent = 'לא ניתן לטעון תגובות כרגע';
@@ -849,10 +935,7 @@
     commentError.hidden = true;
     if (!commentsForm.hidden) {
       preloadTurnstile();
-      commentIdempotencyKey = newUuid();
-      if (getCurrentRole() === 'rabbi' && !commentAuthor.value.trim()) {
-        commentAuthor.value = 'הרב ולדומירסקי';
-      }
+      fillOfficialName();
       (commentAuthor.value.trim() ? commentBody : commentAuthor).focus();
     }
   });
@@ -893,6 +976,12 @@
       commentError.textContent = 'נא לכתוב את תוכן התגובה.';
       commentError.hidden = false;
       commentBody.focus();
+      return;
+    }
+    if (contactText && !contactChannel(contactText)) {
+      commentError.textContent = CONTACT_INVALID;
+      commentError.hidden = false;
+      commentContact.focus();
       return;
     }
 
@@ -945,7 +1034,7 @@
             : 'התגובה הרשמית פורסמה מיד באתר.';
         commentsNotice.hidden = false;
         const fresh = await apiFetch(`/v1/lessons/${encodeURIComponent(lessonId)}/comments`);
-        renderCommentsList(fresh.items || []);
+        if (currentMediaPath === submittedPath) renderCommentsList(fresh, lessonId);
         await syncVisibleCommentBadges();
       } else {
         commentsNotice.textContent =
@@ -1058,7 +1147,8 @@
       feedbackError.hidden = true;
     }
     contactKind = kind;
-    ticketIdempotencyKey = newUuid();
+    // אותו סוג פנייה ואותו טקסט = אותה שליחה. כך ניסיון חוזר אחרי נפילת רשת לא יוצר פנייה כפולה
+    if (ticketKeyKind !== kind) { ticketKeyKind = kind; ticketIdempotencyKey = newUuid(); }
     if (feedbackKicker) feedbackKicker.textContent = kind === 'mail' ? 'רשימת התפוצה' : 'פנייה לצוות האתר';
     feedbackTitle.textContent = meta.title;
     feedbackContext.textContent = meta.ctx;
@@ -1171,6 +1261,148 @@
 
   feedbackWhatsappText?.addEventListener('input', updateWhatsappHref);
 
+  // ---------- הפניות שלי: התשובה לפנייה פרטית מופיעה אצל הפונה ----------
+  // הדפדפן זוכר רק את מספר האסמכתא, הסוג והתאריך. נוסח הפנייה לא נשמר במכשיר.
+
+  const TICKETS_KEY = 'shiurim.myTickets';
+  const REF_RE = /^REF-[0-9A-F]{16}$/;
+  const myTicketsList = $('#myTicketsList');
+  const contactReplyBadge = $('#contactReplyBadge');
+  const ticketLookupForm = $('#ticketLookup');
+  const ticketLookupInput = $('#ticketLookupInput');
+  const ticketLookupError = $('#ticketLookupError');
+
+  function loadMyTickets() {
+    try {
+      const list = JSON.parse(localStorage.getItem(TICKETS_KEY) || '[]');
+      return Array.isArray(list) ? list.filter((t) => t && REF_RE.test(t.reference)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveMyTickets(list) {
+    try {
+      localStorage.setItem(TICKETS_KEY, JSON.stringify(list.slice(0, 20)));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function rememberTicket(ticket) {
+    if (!REF_RE.test(ticket.reference || '')) return;
+    saveMyTickets([
+      { reference: ticket.reference, category: ticket.category, created_at: ticket.created_at, seen: null },
+      ...loadMyTickets().filter((t) => t.reference !== ticket.reference),
+    ]);
+  }
+
+  function setReplyBadge(count) {
+    contactReplyBadge.textContent = String(count);
+    contactReplyBadge.hidden = count <= 0;
+    $('#contactOpen')?.setAttribute('aria-label', count > 0 ? 'יצירת קשר, יש תשובה לפנייה שלכם' : 'יצירת קשר');
+  }
+
+  async function lookupTickets(references, seen) {
+    const res = await apiFetch('/v1/tickets/lookup', { method: 'POST', body: { references, seen } });
+    return res?.items || [];
+  }
+
+  // בעליית האתר: רק מי ששלח פנייה מהמכשיר הזה בודק אם ענו לו
+  async function checkMyReplies() {
+    const mine = loadMyTickets();
+    if (!mine.length) return;
+    try {
+      const items = await lookupTickets(mine.map((t) => t.reference), false);
+      const seen = new Map(mine.map((t) => [t.reference, t.seen]));
+      setReplyBadge(items.filter((x) => x.reply_body && x.replied_at !== seen.get(x.reference)).length);
+    } catch {
+      // תקלת רשת: ננסה שוב בביקור הבא
+    }
+  }
+
+  function renderMyTickets(items) {
+    myTicketsList.replaceChildren();
+    myTicketsList.hidden = !items.length;
+    for (const item of [...items].sort((a, b) => Boolean(b.reply_body) - Boolean(a.reply_body))) {
+      const card = document.createElement('article');
+      card.className = `my-ticket${item.reply_body ? ' is-answered' : ''}`;
+      card.dataset.reference = item.reference;
+      const head = document.createElement('div');
+      head.className = 'my-ticket-head';
+      const title = document.createElement('b');
+      const what = item.category === 'improvement' ? 'ההצעה שלכם' : 'הדיווח שלכם';
+      title.textContent = item.reply_body ? `תשובה על ${what}` : what;
+      const when = document.createElement('small');
+      when.textContent = new Date(item.reply_body ? item.replied_at : item.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'short' });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'my-ticket-remove';
+      remove.setAttribute('aria-label', 'הסרת הפנייה מהמכשיר הזה');
+      remove.title = 'הסרה מהמכשיר הזה';
+      remove.appendChild(makeSvgIcon('x'));
+      remove.addEventListener('click', () => {
+        saveMyTickets(loadMyTickets().filter((t) => t.reference !== item.reference));
+        card.remove();
+        myTicketsList.hidden = !myTicketsList.children.length;
+      });
+      head.append(title, when, remove);
+      card.appendChild(head);
+      const body = document.createElement('p');
+      body.className = item.reply_body ? 'cmt-body' : 'my-ticket-wait';
+      body.dir = 'auto';
+      body.textContent = item.reply_body || 'הפנייה התקבלה. עוד לא נכתבה תשובה.';
+      card.appendChild(body);
+      myTicketsList.appendChild(card);
+    }
+  }
+
+  async function showMyTickets() {
+    const mine = loadMyTickets();
+    if (!mine.length) { renderMyTickets([]); return; }
+    try {
+      const items = await lookupTickets(mine.map((t) => t.reference), true);
+      renderMyTickets(items);
+      const replied = new Map(items.filter((x) => x.reply_body).map((x) => [x.reference, x.replied_at]));
+      saveMyTickets(loadMyTickets().map((t) => (replied.has(t.reference) ? { ...t, seen: replied.get(t.reference) } : t)));
+      setReplyBadge(0);
+    } catch {
+      // בלי רשת: הטפסים עדיין נגישים, והתשובות ייטענו בפתיחה הבאה
+    }
+  }
+
+  $('#ticketLookupToggle')?.addEventListener('click', () => {
+    ticketLookupForm.hidden = !ticketLookupForm.hidden;
+    if (!ticketLookupForm.hidden) ticketLookupInput.focus();
+  });
+  ticketLookupForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    ticketLookupError.hidden = true;
+    const showError = (message) => {
+      ticketLookupError.textContent = message;
+      ticketLookupError.hidden = false;
+      ticketLookupInput.focus();
+    };
+    const code = ticketLookupInput.value.toUpperCase().replace(/[\s‎‏]/g, '').replace(/^(?:REF-?)?/, 'REF-');
+    if (!REF_RE.test(code)) { showError('נא להקליד את מספר האסמכתא כמו שהוא הופיע בסיום השליחה.'); return; }
+    const btn = $('#ticketLookupBtn');
+    btn.disabled = true;
+    try {
+      const [found] = await lookupTickets([code], false);
+      if (!found) { showError('לא נמצאה פנייה עם המספר הזה.'); return; }
+      rememberTicket(found);
+      ticketLookupInput.value = '';
+      ticketLookupForm.hidden = true;
+      await showMyTickets();
+      myTicketsList.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) {
+      showError(err.message || 'הבדיקה לא הצליחה. נסו שוב בעוד רגע.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   function openContact(triggerEl) {
     contactReturnFocus = triggerEl || document.activeElement;
     preloadTurnstile();
@@ -1179,6 +1411,7 @@
     document.body.classList.add('feedback-open');
     app?.pushOverlay?.('contact', () => closeContact(true));
     showContactChoicesView();
+    showMyTickets();
   }
 
   function closeContact(fromPop = false) {
@@ -1234,6 +1467,7 @@
   $('#feedbackNewBtn')?.addEventListener('click', () => {
     feedbackText.value = '';
     showContactChoicesView();
+    showMyTickets();
   });
   $('#feedbackDoneBtn')?.addEventListener('click', closeContact);
   $('#feedbackClose')?.addEventListener('click', closeContact);
@@ -1256,6 +1490,12 @@
       feedbackText.focus();
       return;
     }
+    if (submittedContact && !contactChannel(submittedContact)) {
+      feedbackError.textContent = CONTACT_INVALID;
+      feedbackError.hidden = false;
+      feedbackContact.focus();
+      return;
+    }
 
     setBusy(feedbackSubmitBtn, true);
     try {
@@ -1269,9 +1509,12 @@
           body: bodyText,
           sender_name: submittedSender || null,
           contact: submittedContact || null,
+          site_reply: saveMyTickets(loadMyTickets()), // האם הדפדפן מצליח לזכור את הפנייה
           challenge_token: await makeChallengeToken('ticket_create'),
         },
       });
+
+      rememberTicket({ reference: res?.reference, category: submittedKind, created_at: res?.created_at });
 
       if (contactKind !== submittedKind || feedbackText.value.trim() !== bodyText ||
           feedbackSender.value.trim() !== submittedSender || feedbackContact.value.trim() !== submittedContact) {
@@ -1335,6 +1578,20 @@
     }
   }
 
+  const COMMENT_STATUS_LABEL = { pending: 'ממתינה לאישור', published: 'מפורסמת', hidden: 'מוסתרת', rejected: 'נדחתה', spam: 'ספאם' };
+  const TICKET_STATE_LABEL = { new: 'חדשה', in_progress: 'בטיפול', waiting_for_sender: 'ממתינה לפונה', resolved: 'טופלה', spam: 'ספאם' };
+  const AUTHOR_ROLE_LABEL = { guest: 'מאזין', rabbi: 'הרב', admin: 'צוות האתר' };
+
+  // מחזיר אמת אם יש טיוטה שלא נשלחה
+  function bindAdminDraft(textarea, key, initial = '') {
+    textarea.value = adminDrafts.get(key) ?? initial;
+    textarea.addEventListener('input', () => {
+      if (textarea.value.trim() && textarea.value !== initial) adminDrafts.set(key, textarea.value);
+      else adminDrafts.delete(key);
+    });
+    return adminDrafts.has(key);
+  }
+
   async function refreshAdminBadge() {
     if (!isLocalOrAdmin()) { adminOpenBtn.hidden = true; return; }
     const role = getCurrentRole();
@@ -1379,6 +1636,7 @@
 
   async function renderAdminContent() {
     syncRoleUi();
+    const seq = ++adminRenderSeq; // מעבר מהיר בין לשוניות: תשובה איטית של הקודמת לא תדרוס את הנוכחית
     const role = getCurrentRole();
     adminBody.replaceChildren();
     const loading = document.createElement('p');
@@ -1390,14 +1648,17 @@
       if (adminTab === 'comments' || role === 'rabbi') {
         const q = adminCommentFilter ? `?status=${encodeURIComponent(adminCommentFilter)}` : '';
         const data = await apiFetch(`/v1/admin/comments${q}`, { headers: getAdminHeaders(role) });
+        if (seq !== adminRenderSeq) return;
         renderAdminComments(data.items || []);
       } else {
         const q = adminTicketFilter ? `?state=${encodeURIComponent(adminTicketFilter)}` : '';
         const data = await apiFetch(`/v1/admin/tickets${q}`, { headers: getAdminHeaders('admin') });
+        if (seq !== adminRenderSeq) return;
         renderAdminTickets(data.items || []);
       }
       refreshAdminBadge();
     } catch (err) {
+      if (seq !== adminRenderSeq) return;
       adminBody.replaceChildren();
       const p = document.createElement('p');
       p.className = 'cmt-empty';
@@ -1449,21 +1710,14 @@
 
       const sub = document.createElement('div');
       sub.className = 'admin-sub';
-      sub.textContent = `מאת: ${item.display_name}${isRabbi ? '' : ` (${item.author_role})`} · ${formatDateHe(item.created_at)}${
-        !isRabbi && item.contact_if_provided ? ` · קשר: ${item.contact_if_provided}` : ''
+      sub.textContent = `מאת: ${item.display_name}${isRabbi ? '' : ` (${AUTHOR_ROLE_LABEL[item.author_role] || item.author_role})`}${item.parent_id ? ' · מענה לתגובה' : ''} · ${formatDateHe(item.created_at)}${
+        !isRabbi && item.contact_if_provided ? ` · קשר: \u2068${item.contact_if_provided}\u2069` : ''
       }`;
       meta.appendChild(sub);
 
       const statusBadge = document.createElement('span');
       statusBadge.className = `admin-status-pill is-${item.status}`;
-      statusBadge.textContent =
-        item.status === 'pending'
-          ? 'ממתינה לאישור'
-          : item.status === 'published'
-          ? 'מפורסמת'
-          : item.status === 'hidden'
-          ? 'מוסתרת'
-          : item.status;
+      statusBadge.textContent = COMMENT_STATUS_LABEL[item.status] || item.status;
 
       topRow.appendChild(meta);
       topRow.appendChild(statusBadge);
@@ -1656,8 +1910,9 @@
         });
       }
 
-      // כפתור מענה רשמי (כמנהל או כרב)
-      if (!item.parent_id) {
+      // כפתור מענה רשמי (כמנהל או כרב). מענה לתגובת המשך מתפרסם באותו שרשור, תחת התגובה הראשית.
+      // לתגובה מוסתרת או שנדחתה השרת לא מקבל תשובה, ולכן הכפתור לא מוצג.
+      if (['pending', 'published'].includes(item.status)) {
         const replyToggleBtn = document.createElement('button');
         replyToggleBtn.type = 'button';
         replyToggleBtn.className = isRabbi ? 'btn btn-sm feedback-submit-btn' : 'btn btn-ghost btn-sm';
@@ -1676,6 +1931,8 @@
           ? 'כתבו את תשובת הרב — תתפרסם מיד באתר תחת שאלת המאזין…'
           : 'כתבו תשובה רשמית שתתפרסם מיד תחת התגובה…';
         attachAutoGrow(replyInput, 88, 240);
+        const draftKey = `comment:${item.id}`;
+        if (bindAdminDraft(replyInput, draftKey)) replyBox.hidden = false;
         replyBox.appendChild(replyInput);
 
         const replySend = document.createElement('button');
@@ -1708,13 +1965,14 @@
               },
               body: {
                 lesson_id: item.lesson_id,
-                parent_id: item.id,
+                parent_id: item.parent_id || item.id,
                 display_name: currentRole === 'rabbi' ? 'הרב ולדומירסקי' : 'דניאל (צוות האתר)',
                 body: txt,
                 publish_immediately: true,
                 challenge_token: await makeChallengeToken('comment_create'),
               },
             });
+            adminDrafts.delete(draftKey);
             app?.toast?.(currentRole === 'rabbi' ? 'תשובת הרב פורסמה באתר' : 'התשובה הרשמית פורסמה');
             await renderAdminContent();
             await syncVisibleCommentBadges();
@@ -1724,6 +1982,8 @@
           }
         });
         replyBox.appendChild(replySend);
+        const privateLink = isRabbi ? null : makeContactLink(item.contact_if_provided, 'תשובה מאתר שיעורי הרב', () => replyInput.value.trim());
+        if (privateLink) acts.appendChild(privateLink);
 
         replyToggleBtn.addEventListener('click', () => {
           replyBox.hidden = !replyBox.hidden;
@@ -1774,20 +2034,13 @@
       const sub = document.createElement('div');
       sub.className = 'admin-sub';
       sub.textContent = `${ formatDateHe(tkt.created_at) }${tkt.sender_name ? ` · פונה: ${tkt.sender_name}` : ''}${
-        tkt.contact ? ` · חזרה: ${tkt.contact}` : ''
+        tkt.contact ? ` · חזרה: \u2068${tkt.contact}\u2069` : ''
       }`;
       meta.appendChild(sub);
 
       const badge = document.createElement('span');
       badge.className = `admin-status-pill is-${tkt.state}`;
-      badge.textContent =
-        tkt.state === 'new'
-          ? 'חדשה'
-          : tkt.state === 'in_progress'
-          ? 'בטיפול'
-          : tkt.state === 'resolved'
-          ? 'טופלה'
-          : tkt.state;
+      badge.textContent = TICKET_STATE_LABEL[tkt.state] || tkt.state;
 
       topRow.appendChild(meta);
       topRow.appendChild(badge);
@@ -1810,7 +2063,7 @@
         if (tkt.state === nextState) continue;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = nextState === 'resolved' ? 'btn btn-sm feedback-submit-btn' : 'btn btn-ghost btn-sm';
+        btn.className = 'btn btn-ghost btn-sm';
         btn.dataset.ticketState = nextState;
         btn.textContent = label;
         btn.addEventListener('click', async () => {
@@ -1831,7 +2084,87 @@
         acts.appendChild(btn);
       }
 
+      if (tkt.reply_body) {
+        const sent = document.createElement('div');
+        sent.className = 'admin-ticket-reply';
+        const sentMeta = document.createElement('small');
+        sentMeta.textContent = `התשובה שלך · ${formatDateHe(tkt.replied_at)} · ${tkt.reply_seen_at ? 'הפונה ראה אותה' : 'הפונה עוד לא ראה אותה'}`;
+        const sentBody = document.createElement('p');
+        sentBody.className = 'cmt-body';
+        sentBody.dir = 'auto';
+        sentBody.textContent = tkt.reply_body;
+        sent.append(sentMeta, sentBody);
+        card.appendChild(sent);
+      }
+
+      const replyBox = document.createElement('div');
+      replyBox.className = 'admin-reply-box';
+      const draftKey = `ticket:${tkt.id}`;
+      const replyInput = document.createElement('textarea');
+      replyInput.rows = 3;
+      replyInput.maxLength = 3000;
+      replyInput.dir = 'auto';
+      replyInput.placeholder = 'התשובה פרטית. רק מי ששלח את הפנייה יראה אותה.';
+      replyInput.setAttribute('aria-label', `תשובה לפנייה ${tkt.reference}`);
+      attachAutoGrow(replyInput, 88, 240);
+      replyBox.hidden = !bindAdminDraft(replyInput, draftKey, tkt.reply_body || '');
+      replyBox.appendChild(replyInput);
+
+      const contactLink = makeContactLink(tkt.contact, 'תשובה לפנייה שלכם באתר שיעורי הרב', () => replyInput.value.trim());
+      const note = document.createElement('p');
+      note.className = 'feedback-hint';
+      note.textContent = tkt.site_reply
+        ? 'התשובה תופיע לפונה באתר, תחת "יצירת קשר", עם סימון שמחכה לו תשובה.'
+        : `המכשיר של הפונה לא שמר את הפנייה, ולכן התשובה תופיע לו רק אם יקליד את מספר האסמכתא תחת "יצירת קשר".${contactLink ? ' עדיף לענות לו ישירות.' : ''}`;
+      replyBox.appendChild(note);
+
+      const replyActs = document.createElement('div');
+      replyActs.className = 'admin-card-acts';
+      const sendBtn = document.createElement('button');
+      sendBtn.type = 'button';
+      sendBtn.className = 'btn btn-sm feedback-submit-btn';
+      sendBtn.dataset.adminAction = 'ticket-reply-send';
+      sendBtn.textContent = tkt.reply_body ? 'עדכון התשובה' : 'שליחת התשובה';
+      sendBtn.addEventListener('click', async () => {
+        const txt = replyInput.value.trim();
+        if (!txt) { replyInput.focus(); return; }
+        sendBtn.disabled = true;
+        try {
+          await apiFetch(`/v1/admin/tickets/${encodeURIComponent(tkt.id)}/reply`, {
+            method: 'POST',
+            headers: getAdminHeaders(),
+            body: { body: txt, expected_version: tkt.version },
+          });
+          adminDrafts.delete(draftKey);
+          app?.toast?.('התשובה נשמרה, והפנייה עברה ל"טופלו"');
+          await renderAdminContent();
+        } catch (e) {
+          app?.toast?.(e.message);
+          sendBtn.disabled = false;
+        }
+      });
+      replyActs.appendChild(sendBtn);
+      if (contactLink) replyActs.appendChild(contactLink);
+      replyBox.appendChild(replyActs);
+
+      const replyToggle = document.createElement('button');
+      replyToggle.type = 'button';
+      replyToggle.className = tkt.reply_body ? 'btn btn-ghost btn-sm' : 'btn btn-sm feedback-submit-btn';
+      replyToggle.dataset.adminAction = 'ticket-reply-open';
+      replyToggle.textContent = tkt.reply_body ? 'עריכת התשובה' : 'מענה לפונה';
+      replyToggle.addEventListener('click', () => {
+        replyBox.hidden = !replyBox.hidden;
+        if (!replyBox.hidden) {
+          setTimeout(() => {
+            replyBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+            replyInput.focus();
+          }, 40);
+        }
+      });
+      acts.prepend(replyToggle);
+
       card.appendChild(acts);
+      card.appendChild(replyBox);
       adminBody.appendChild(card);
     }
   }
@@ -1840,6 +2173,7 @@
     if (!LOCAL_MODE) {
       await productionReady;
       if (!isLocalOrAdmin() || API_BASE) {
+        await ensureConfig();
         const rawUrl = productionConfig?.admin_url;
         if (rawUrl) {
           try {
@@ -1968,9 +2302,10 @@
     if (!LOCAL_MODE) {
       if (adminRoleSelect) adminRoleSelect.hidden = true;
       productionReady = Promise.all([
-        apiFetch('/v1/config').then(config => { productionConfig = config; }),
+        apiFetch('/v1/config').then(config => { productionConfig = config; }).catch(() => {}),
         refreshIdentity(),
-      ]).catch(() => { adminOpenBtn.hidden = true; });
+      ]);
+      checkMyReplies();
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refreshIdentity();
       });
