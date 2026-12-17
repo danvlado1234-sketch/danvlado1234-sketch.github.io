@@ -2062,7 +2062,7 @@
       setTimeout(() => openContact(true), 80);
     } else if (q.has('open_contact')) {
       setTimeout(() => openContact(), 80);
-    } else if (q.has('open_admin')) {
+    } else if (q.has('open_admin') || (q.has('ticket') && location.hash !== '#/admin')) { // הכניסה של Google מוחקת את מה שאחרי ה-#
       setTimeout(() => openAdmin(), 80);
     }
   }
