@@ -852,8 +852,7 @@
     return res?.message || 'שלחנו אליכם מייל קצר לאישור. אחרי שתאשרו, השיעורים יתחילו להגיע.';
   }
 
-  // הפניות שלי: התשובה יוצאת במייל או בוואטסאפ, ומופיעה גם כאן במכשיר שממנו כתבו. הדפדפן זוכר מזהה פנימי,
-  // סוג ותאריך; נוסח הפנייה לא נשמר, והמזהה לא מוצג לאף אחד.
+  // הפניות שלי: מה שכתבו והתשובה, במכשיר שממנו כתבו. הדפדפן זוכר מזהה פנימי, שלא מוצג לאף אחד, ואת תחילת הנוסח.
   const TICKETS_KEY = 'shiurim.myTickets';
   const REF_RE = /^REF-[0-9A-F]{16}$/;
   const contactReplyBadge = $('#contactReplyBadge');
@@ -875,7 +874,7 @@
   function rememberTicket(ticket) {
     if (!REF_RE.test(ticket.reference || '')) return;
     saveMyTickets([
-      { reference: ticket.reference, category: ticket.category, created_at: ticket.created_at, seen: null },
+      { reference: ticket.reference, category: ticket.category, created_at: ticket.created_at, text: ticket.text, seen: null },
       ...loadMyTickets().filter((t) => t.reference !== ticket.reference),
     ]);
   }
@@ -906,16 +905,18 @@
 
   function renderMyTickets(box, items) {
     box.hidden = !items.length;
-    box.replaceChildren(...[...items].sort((a, b) => Boolean(b.reply_body) - Boolean(a.reply_body)).map((item) => {
-      const what = (TOPICS[item.topic || item.category] || TOPICS.question)[2];
+    const mine = new Map(loadMyTickets().map((t) => [t.reference, t.text]));
+    box.replaceChildren(el('<h2>הפניות שלי</h2>'), ...[...items].sort((a, b) => Boolean(b.reply_body) - Boolean(a.reply_body)).map((item) => {
+      const wrote = mine.get(item.reference) || `${(TOPICS[item.topic || item.category] || TOPICS.question)[2]}`;
       const card = el(`<article class="ct-t${item.reply_body ? ' is-answered' : ''}" data-reference="${esc(item.reference)}">
-        <header><b>${item.reply_body ? `תשובה על ${what}` : what}</b><small>${esc(ago(item.reply_body ? item.replied_at : item.created_at))}</small>
+        <header><b>כתבתם</b><small>${esc(ago(item.created_at))}</small>
         <button type="button" class="yt-x" aria-label="הסרת הפנייה מהמכשיר הזה" title="הסרה מהמכשיר הזה">${ic('x')}</button></header>
-        <p dir="auto">${item.reply_body ? esc(item.reply_body) : 'קיבלנו. עוד לא נכתבה תשובה.'}</p></article>`);
+        <p dir="auto">${esc(wrote)}</p>
+        ${item.reply_body ? `<div class="ct-r"><header><b>התשובה</b><small>${esc(ago(item.replied_at))}</small></header><p dir="auto">${esc(item.reply_body)}</p></div>` : '<p class="ct-w">עוד לא נכתבה תשובה.</p>'}</article>`);
       $('.yt-x', card).addEventListener('click', () => {
         saveMyTickets(loadMyTickets().filter((t) => t.reference !== item.reference));
         card.remove();
-        box.hidden = !box.children.length;
+        box.hidden = !$('.ct-t', box);
       });
       return card;
     }));
@@ -938,10 +939,10 @@
   function mountContact(host) {
     const page = el(`<div class="ct"><h1 class="page-title">יצירת קשר</h1>
       <section class="ct-p"><div class="ct-my" aria-live="polite" hidden></div><div class="ct-sent" role="status" hidden></div>
-        <p>כתבו לנו, ונחזור אליכם למייל או לטלפון שתשאירו. רק צוות האתר רואה את זה.</p>
+        <p>כתבו לנו, והתשובה תופיע כאן בדף, תחת "הפניות שלי". רק צוות האתר רואה את זה.</p>
         <form class="ct-f" novalidate><div class="ct-k" role="group" aria-label="על מה">${Object.entries(TOPICS).map(([k, [name]]) => `<button type="button" class="chip" data-topic="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
           <textarea rows="4" maxlength="5000" dir="auto" aria-label="ההודעה שלכם"></textarea>
-          <div class="ct-2"><label>לאן להחזיר תשובה?<input name="back" maxlength="120" dir="auto" inputmode="email" autocomplete="email" placeholder="מייל או טלפון"></label>
+          <div class="ct-2"><label>איך אפשר לחזור אליכם?<input name="back" maxlength="120" dir="auto" inputmode="email" autocomplete="email" placeholder="מייל או טלפון"></label>
           <label>שם (רשות)<input name="who" maxlength="60" autocomplete="name" dir="auto"></label></div>
           <label class="ct-n"><input name="no" type="checkbox"><span>לא צריך לחזור אליי</span></label>
           <p class="yt-err" role="alert" hidden></p>
@@ -977,7 +978,7 @@
       say(error, '');
       if (body.length < 3) { say(error, 'עוד לא כתבתם מה תרצו לומר.'); text.focus(); return; }
       if (!no.checked && !channel) {
-        say(error, contact ? 'כדאי לבדוק שוב את המייל או את הטלפון, כדי שהתשובה תגיע.' : 'כתבו מייל או טלפון, כדי שנוכל לחזור אליכם. אם לא צריך תשובה, סמנו את זה.');
+        say(error, contact ? 'כדאי לבדוק שוב את המייל או את הטלפון.' : 'כתבו מייל או טלפון, כדי שנוכל לחזור אליכם. אם לא צריך תשובה, סמנו את זה.');
         back.focus();
         return;
       }
@@ -994,13 +995,14 @@
             challenge_token: await makeChallengeToken('ticket_create', form),
           },
         });
-        if (!no.checked) rememberTicket({ reference: res?.reference, category, created_at: res?.created_at });
+        if (!no.checked) rememberTicket({ reference: res?.reference, category, created_at: res?.created_at, text: body.slice(0, 500) });
         Object.assign(ticketDraft, { topic: '', body: '' });
         ticketKey = newUuid();
         text.value = '';
         show();
-        sent.innerHTML = `<p dir="auto">${esc(body)}</p><small>${ic('check')}<span>${!channel ? 'קיבלנו, תודה שכתבתם.' : `קיבלנו. ${{ mail: 'התשובה תגיע במייל אל', whatsapp: 'התשובה תגיע בוואטסאפ למספר', tel: 'נחזור אליכם למספר' }[channel.kind]} <bdi>${esc(channel.kind === 'mail' ? channel.value : contact)}</bdi>`}</span></small>`;
+        sent.innerHTML = `<small>${ic('check')}<span>${no.checked ? 'קיבלנו, תודה שכתבתם.' : 'קיבלנו. כשתהיה תשובה היא תופיע כאן, תחת "הפניות שלי", ויהיה סימון על "יצירת קשר".'}</span></small>`;
         sent.hidden = false;
+        showMyTickets(my);
         if (sent.isConnected) sent.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
         else app?.toast?.('הפנייה התקבלה');
         refreshAdminBadge();
@@ -1385,35 +1387,16 @@
 
   // לתגובה מוסתרת, או כזו שהתגובה הראשית שלה לא באתר, השרת לא מקבל תשובה
   function adminCanReply(x) {
-    if (x.kind === 't') return x.state !== 'spam' && !x.reply_body && Boolean(ticketWay(x));
+    if (x.kind === 't') return x.state !== 'spam' && !x.reply_body && Boolean(x.site_reply || contactChannel(x.contact));
     return ['pending', 'published'].includes(x.status) && (!x.parent_id || adminRootOf(x)?.status === 'published');
   }
 
-  // הדרך חזרה לפונה: מייל, וואטסאפ, טלפון, או רק האתר (הדפדפן שלו זוכר את הפנייה). null = אין דרך
-  const ticketWay = (x) => contactChannel(x.contact)?.kind || (x.site_reply ? 'site' : null);
-  const ticketUnsent = (x) => Boolean(x.reply_body) && ['mail', 'whatsapp'].includes(ticketWay(x)) && !['mail_sent', 'mail_sending', 'whatsapp'].includes(x.reply_via);
-  // מייל יוצא מהשרת. וואטסאפ נפתח עם הטקסט, והשליחה עצמה שם.
-  function sendTicketReply(type, x, text, opts) {
-    const c = contactChannel(x.contact);
-    if (c?.kind === 'whatsapp') window.open(`https://wa.me/${c.value}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-    adminAct(type, x, { text, ...opts });
-  }
+  // התשובה נשמרת באתר, והפונה רואה אותה תחת "הפניות שלי" במכשיר שממנו כתב. מייל, וואטסאפ וחיוג הם קישורים שדניאל פותח בעצמו.
   function ticketNote(x) {
-    const way = ticketWay(x), to = h('bdi', null, x.contact || '');
-    if (!x.reply_body) {
-      if (way === 'site') return ['info', 'לא השאירו מייל או טלפון. התשובה תחכה באתר, במכשיר שממנו כתבו.'];
-      if (!way) return ['info', x.no_reply ? 'כתבו שלא צריך לחזור אליהם.' : 'לא השאירו מייל או טלפון, ולכן אין דרך לענות.'];
-      return [way === 'mail' ? 'mail' : 'message', h('span', null, { mail: 'התשובה תישלח במייל אל ', whatsapp: 'התשובה תיפתח בוואטסאפ אל ', tel: 'אפשר לחזור בטלפון אל ' }[way], to)];
-    }
-    if (x.reply_via === 'mail_sent') return ['check', h('span', null, 'התשובה נשלחה במייל אל ', to)];
-    if (x.reply_via === 'mail_sending') return ['clock', 'המייל בדרך.'];
-    if (x.reply_via === 'mail_failed') return ['flag', 'המייל לא יצא. אפשר לשלוח שוב, או לפתוח מייל ולשלוח ביד.', true];
-    if (x.reply_via === 'mail_unsure') return ['flag', 'לא ברור אם המייל יצא. כדאי לבדוק בתיבת השליחה לפני ששולחים שוב.', true];
-    if (x.reply_via === 'whatsapp') return ['message', h('span', null, 'התשובה נפתחה בוואטסאפ אל ', to)];
-    if (x.reply_seen_at) return ['check', 'הפונה ראה את התשובה באתר.'];
-    if (ticketUnsent(x)) return ['flag', h('span', null, 'התשובה נשמרה באתר, ועוד לא נשלחה אל ', to), true];
-    if (way === 'tel') return ['message', h('span', null, 'התשובה נשמרה. אפשר לחזור בטלפון אל ', to)];
-    return ['clock', way ? 'התשובה מחכה באתר, במכשיר שממנו כתבו. עוד לא ראו אותה.' : 'לא השאירו מייל או טלפון, ולכן התשובה כנראה לא תגיע אליהם.'];
+    if (x.reply_body && x.reply_seen_at) return ['check', 'ראו את התשובה באתר.'];
+    if (x.site_reply) return x.reply_body ? ['clock', 'התשובה מחכה באתר, תחת "הפניות שלי". עוד לא ראו אותה.'] : ['info', 'התשובה תופיע אצלם באתר, תחת "הפניות שלי".'];
+    if (x.no_reply) return ['info', 'כתבו שלא צריך לחזור אליהם.'];
+    return ['info', contactChannel(x.contact) ? 'התשובה לא תופיע אצלם באתר. אפשר לחזור ישירות, לפי הפרטים.' : 'לא השאירו פרטים, והתשובה לא תופיע אצלם באתר.', true];
   }
 
   function adminMessage({ name, at, body, official, muted, label, tools }) {
@@ -1442,7 +1425,7 @@
       return;
     }
     const thread = x.kind === 'c' ? adminThread(x) : [];
-    const sig = JSON.stringify([x.key, x.version, x.status, x.state, x.reply_body, x.reply_via, x.reply_seen_at, x.open_reports_count, adminEdit, isRabbi, adminCanReply(x), thread.map((m) => [m.key, m.version, m.status, m.body])]);
+    const sig = JSON.stringify([x.key, x.version, x.status, x.state, x.reply_body, x.reply_seen_at, x.open_reports_count, adminEdit, isRabbi, adminCanReply(x), thread.map((m) => [m.key, m.version, m.status, m.body])]);
     if (sig === adminConvSig) return;
     const sameItem = admConv.dataset.key === x.key;
     const hadFocus = sameItem && document.activeElement?.id === 'adminReply';
@@ -1481,7 +1464,7 @@
     }
     if (isReported(x)) list.append(adminNote('flag', `${Number(x.open_reports_count) > 1 ? `${x.open_reports_count} מאזינים דיווחו` : 'מאזין דיווח'}: ${x.report_reasons || 'בלי פירוט'}. התגובה עדיין מוצגת באתר.`, true));
     if (x.kind === 'c' && x.parent_id && !adminCanReply(x) && adminGroup(x) !== 'hidden') list.append(adminNote('info', 'התגובה הראשית בשיחה הזו מוסתרת, ולכן אי אפשר לענות כאן.'));
-    if (contact && x.kind === 'c') list.append(adminNote(contactChannel(contact)?.kind === 'mail' ? 'mail' : 'message', h('span', null, 'פרטי קשר שהושארו: ', h('bdi', null, contact))));
+    if (contact) list.append(adminNote(contactChannel(contact)?.kind === 'mail' ? 'mail' : 'message', h('span', null, x.kind === 't' ? 'הפרטים: ' : 'פרטי קשר שהושארו: ', h('bdi', null, contact))));
     if (x.kind === 't') list.append(adminNote(...ticketNote(x)));
 
     const foot = h('footer', { class: 'adm-comp' });
@@ -1557,17 +1540,13 @@
     let sec = null;
     if (editing) {
       const original = (editing.kind === 't' ? editing.reply_body : editing.body) || '';
-      const save = editing.kind === 't' ? sendTicketReply : (type, item, t, opts) => adminAct(type, item, { text: t, ...opts });
-      pri = [editing.kind === 't' && ['mail', 'whatsapp'].includes(ticketWay(editing)) ? 'שליחת התיקון' : 'שמירת השינויים', () => save('edit', editing, $('#adminReply').value.trim(), { stay: true }), false, !text || text === original.trim()];
+      pri = ['שמירת השינויים', () => adminAct('edit', editing, { text: $('#adminReply').value.trim(), stay: true }), false, !text || text === original.trim()];
       sec = ['ביטול', () => { adminDrafts.delete(`edit:${editing.key}`); adminEdit = null; renderAdmin(); }];
     } else if (x.kind === 't') {
       if (x.state === 'resolved' && !text) sec = ['החזרה לטיפול', () => adminAct('reopen', x)];
       if (x.state === 'spam') pri = ['החזרה לרשימה', () => adminAct('reopen', x), true];
-      else if (x.reply_body) {
-        const close = adminGroup(x) === 'wait' && ['סימון כטופל', () => adminAct('resolve', x), true];
-        pri = ticketUnsent(x) ? [{ mail: x.reply_via ? 'לשלוח שוב' : 'שליחה במייל', whatsapp: 'שליחה בוואטסאפ' }[ticketWay(x)], () => sendTicketReply('edit', x, x.reply_body, { stay: true })] : close || null;
-        if (ticketUnsent(x) && close) sec = close;
-      } else if (adminCanReply(x) && (text || adminGroup(x) === 'done')) pri = [{ mail: 'שליחה במייל', whatsapp: 'שליחה בוואטסאפ', tel: 'שמירת התשובה' }[ticketWay(x)] || 'שליחת התשובה', () => sendTicketReply('reply', x, $('#adminReply').value.trim()), false, !text];
+      else if (x.reply_body) pri = adminGroup(x) === 'wait' ? ['סימון כטופל', () => adminAct('resolve', x), true] : null;
+      else if (adminCanReply(x) && (text || adminGroup(x) === 'done')) pri = [x.site_reply ? 'שליחת התשובה' : 'שמירת התשובה', () => adminAct('reply', x, { text: $('#adminReply').value.trim() }), false, !text];
       else if (adminGroup(x) === 'done') pri = null;
       else {
         pri = ['סימון כטופל', () => adminAct('resolve', x), true];
@@ -1586,14 +1565,12 @@
     const sig = JSON.stringify([adminConvSig, pri && [pri[0], Boolean(pri[3])], sec?.[0]]);
     if (sig === adminActsSig) return;
     adminActsSig = sig;
-    // בפנייה השליחה היא הכפתור הראשי; הקישור נשאר לחיוג, ולמייל שלא יצא
-    const direct = x.kind === 'c' || ticketWay(x) === 'tel' || (ticketUnsent(x) && ticketWay(x) === 'mail');
-    const contact = isRabbi || editing || !direct ? null : makeContactLink(x.kind === 't' ? x.contact : x.contact_if_provided,
+    const contact = isRabbi || editing ? null : makeContactLink(x.kind === 't' ? x.contact : x.contact_if_provided,
       x.kind === 't' ? 'תשובה לפנייה שלכם באתר שיעורי הרב' : 'תשובה מאתר שיעורי הרב', () => ($('#adminReply')?.value || x.reply_body || '').trim());
     if (contact) {
       const kind = contact.dataset.contactLink;
       contact.className = 'adm-btn sec';
-      contact.replaceChildren(makeSvgIcon(kind === 'mail' ? 'mail' : 'message'), kind === 'mail' ? (x.kind === 't' ? 'לפתוח מייל' : 'במייל') : kind === 'whatsapp' ? 'בווטסאפ' : 'חיוג');
+      contact.replaceChildren(makeSvgIcon(kind === 'mail' ? 'mail' : 'message'), kind === 'mail' ? 'במייל' : kind === 'whatsapp' ? 'בווטסאפ' : 'חיוג');
     }
     host.replaceChildren(...[
       pri && h('button', { type: 'button', class: `adm-btn ${pri[2] ? 'calm' : 'pri'}`, 'data-adm-primary': '', disabled: Boolean(pri[3]), onclick: pri[1] }, pri[0]),
@@ -1644,18 +1621,10 @@
     const id = encodeURIComponent(x.id);
     const moderate = (status, said) => ({ said, change: { status, open_reports_count: 0 }, send: async () => (await send(`/v1/admin/comments/${id}/moderation`, 'POST', { status })).comment.version });
     const move = (state, said) => ({ said, change: { state }, send: async () => (await send(`/v1/admin/tickets/${id}`, 'PATCH', { state })).ticket.version });
-    // תשובה לפנייה: השרת מחזיר אם המייל יצא. אם לא, הפנייה נשארת ברשימה ומקבלים הודעה.
-    const answer = (said, draft) => {
-      const way = ticketWay(x);
-      return {
-        said, draft, change: { reply_body: text, replied_at: new Date().toISOString(), reply_seen_at: null, state: 'resolved', reply_via: way === 'mail' ? 'mail_sending' : way === 'whatsapp' ? 'whatsapp' : null },
-        send: async () => {
-          const { ticket } = await send(`/v1/admin/tickets/${id}/reply`, 'POST', { body: text, ...(way === 'whatsapp' && { via: 'whatsapp' }) });
-          if (['mail_failed', 'mail_unsure'].includes(ticket.reply_via)) adminFailure = { key: x.key, said: ticket.reply_via === 'mail_failed' ? 'התשובה נשמרה, אבל המייל לא יצא' : 'התשובה נשמרה, אבל לא ברור אם המייל יצא' };
-          return ticket.version;
-        },
-      };
-    };
+    const answer = (said, draft) => ({
+      said, draft, change: { reply_body: text, replied_at: new Date().toISOString(), reply_seen_at: null, state: 'resolved' },
+      send: async () => (await send(`/v1/admin/tickets/${id}/reply`, 'POST', { body: text })).ticket.version,
+    });
     switch (type) {
       case 'publish': return moderate('published', x.status === 'pending' ? 'התגובה פורסמה' : 'התגובה חזרה לאתר');
       case 'hide': return moderate('hidden', 'התגובה הוסתרה');
@@ -1665,10 +1634,10 @@
       case 'spam': return move('spam', 'הועבר למוסתרים');
       case 'reopen': return move('new', 'חזר לרשימה');
       case 'edit': return x.kind === 't'
-        ? answer(['mail', 'whatsapp'].includes(ticketWay(x)) ? 'התשובה נשלחת' : 'התשובה עודכנה', `edit:${x.key}`)
+        ? answer('התשובה עודכנה', `edit:${x.key}`)
         : { said: 'התשובה עודכנה', draft: `edit:${x.key}`, change: { body: text }, send: async () => (await send(`/v1/comments/${id}`, 'PATCH', { body: text })).comment.version };
       case 'reply': {
-        if (x.kind === 't') return answer(ticketWay(x) === 'mail' ? 'התשובה נשלחת במייל' : ticketWay(x) === 'whatsapp' ? 'התשובה נפתחה בוואטסאפ' : 'התשובה נשמרה', x.key);
+        if (x.kind === 't') return answer(x.site_reply ? 'התשובה מופיעה אצלם באתר' : 'התשובה נשמרה', x.key);
         const replyId = `${x.key}\n${text}`;
         if (!adminReplyKeys.has(replyId)) adminReplyKeys.set(replyId, newUuid());
         const handles = x.status === 'pending' || isReported(x); // התשובה גם מאשרת את התגובה או סוגרת את הדיווח
@@ -1786,11 +1755,11 @@
       if (!adminOp) await refreshAdminBadge();
       syncVisibleCommentBadges();
       if (adminFailure) {
-        const { key, text, said = `לא נשמר: ${text}` } = adminFailure;
+        const { key, text } = adminFailure;
         adminFailure = null;
         renderAdmin();
-        if (adminLayer.hidden) app?.toast?.(said);
-        else showAdminToast(said, adminFind(key) ? 'לפתוח' : '', () => { admQuery.value = ''; admSearch.hidden = true; adminKind = 'all'; adminView = adminGroup(adminFind(key)); openAdminItem(key); }, 12000);
+        if (adminLayer.hidden) app?.toast?.(`לא נשמר: ${text}`);
+        else showAdminToast(`לא נשמר: ${text}`, adminFind(key) ? 'לפתוח' : '', () => { admQuery.value = ''; admSearch.hidden = true; adminKind = 'all'; adminView = adminGroup(adminFind(key)); openAdminItem(key); }, 12000);
       }
     });
   }
@@ -1970,12 +1939,7 @@
       fitAdminToKeyboard();
     }
     renderAdmin();
-    if (!adminOp && !adminInflight) await refreshAdminBadge();
-    const wanted = new URLSearchParams(location.search).get('ticket'); // /manage/?ticket=... מהמייל על פנייה חדשה
-    if (!wanted || adminLayer.hidden || !adminItems) return;
-    history.replaceState(history.state, '', location.pathname + location.hash);
-    const x = adminFind(`t:${wanted}`);
-    if (x) { adminView = adminGroup(x); renderAdmin(); openAdminItem(x.key); }
+    if (!adminOp && !adminInflight) refreshAdminBadge();
   }
 
   function closeAdmin(fromPop = false) {
@@ -2062,7 +2026,7 @@
       setTimeout(() => openContact(true), 80);
     } else if (q.has('open_contact')) {
       setTimeout(() => openContact(), 80);
-    } else if (q.has('open_admin') || (q.has('ticket') && location.hash !== '#/admin')) { // הכניסה של Google מוחקת את מה שאחרי ה-#
+    } else if (q.has('open_admin')) {
       setTimeout(() => openAdmin(), 80);
     }
   }

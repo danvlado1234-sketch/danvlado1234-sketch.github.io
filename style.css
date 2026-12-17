@@ -1863,7 +1863,8 @@ body.building .top{ display: none; }
 .ct-my{ display: grid; gap: 10px; margin-bottom: 18px; }
 .ct-t{ padding: 8px 14px 12px; border-radius: 12px; background: var(--soft); }
 .ct-t header{ display: flex; align-items: center; gap: 8px; } .ct-t small{ flex: 1; color: var(--text-2); font-size: 0.9rem; }
-.ct-t p{ white-space: pre-line; overflow-wrap: anywhere; line-height: 1.55; } .ct-t:not(.is-answered) p{ color: var(--text-2); }
+.ct-t p{ white-space: pre-line; overflow-wrap: anywhere; line-height: 1.55; } .ct-t .ct-w{ color: var(--text-2); font-size: 0.9375rem; }
+.ct-r{ margin-top: 10px; padding: 8px 12px 10px; border-radius: 12px; background: var(--soft); } .ct-r header{ min-height: 32px; }
 .ct .yt-x{ width: 40px; height: 40px; color: var(--text-2); }
 .ct [hidden], .yt [hidden], .inv [hidden]{ display: none; }
 
