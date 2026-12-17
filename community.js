@@ -1537,6 +1537,7 @@
   const adminOpenBtn = $('#adminOpen');
   const adminPendingBadge = $('#adminPendingBadge');
   const admViews = $('#adminViews');
+  const admKinds = $('#adminKinds');
   const admRows = $('#adminRows');
   const admConv = $('#adminConv');
   const admSearch = $('#adminSearch');
@@ -1551,6 +1552,7 @@
 
   let adminItems = null;      // תגובות ופניות יחד; null = עוד לא נטען
   let adminView = 'wait';     // 'wait' | 'done' | 'hidden'
+  let adminKind = 'all';      // סינון בתוך התצוגה; ר' ADMIN_KINDS
   let adminCur = null;        // key של הפריט הפתוח
   let adminEdit = null;       // key של תשובה שנמצאת בעריכה
   let adminConvSig = '';      // מה מוצג בשיחה; לא מציירים מחדש באמצע כתיבה אם דבר לא השתנה
@@ -1586,6 +1588,27 @@
   };
   // תשובה רשמית שפורסמה מוצגת בתוך השיחה, לא כשורה נפרדת
   const isAdminRow = (x) => !(x.kind === 'c' && x.parent_id && x.author_role !== 'guest' && adminGroup(x) === 'done');
+  const ADMIN_KINDS = {
+    all: ['הכול', () => true],
+    c: ['תגובות', (x) => x.kind === 'c'],
+    t: ['פניות', (x) => x.kind === 't'],
+    rep: ['דיווחים', isReported],
+    prog: ['בטיפול', (x) => ['in_progress', 'waiting_for_sender'].includes(x.state)],
+  };
+  const adminKindsNow = () => (getCurrentRole() === 'rabbi' ? [] : adminView === 'wait' ? ['all', 'c', 't', 'rep', 'prog'] : ['all', 'c', 't']);
+
+  // העדפות שנשמרות בדפדפן הזה בלבד: סדר הרשימה, ונוסחי תשובה לשימוש חוזר
+  const ADMIN_PREFS_KEY = 'shiurim.adminPrefs';
+  function adminPrefs(change) {
+    let prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem(ADMIN_PREFS_KEY) || '{}') || {}; } catch {}
+    if (change) {
+      prefs = { ...prefs, ...change };
+      try { localStorage.setItem(ADMIN_PREFS_KEY, JSON.stringify(prefs)); } catch {}
+    }
+    return { oldFirst: prefs.oldFirst === true, phrases: Array.isArray(prefs.phrases) ? prefs.phrases.filter((p) => typeof p === 'string') : [] };
+  }
+
   const adminFind = (key) => (adminItems || []).find((x) => x.key === key) || null;
   const adminRootOf = (x) => (x.parent_id ? adminFind(`c:${x.parent_id}`) : x);
   const adminName = (x) => (x.kind === 'c' ? x.display_name : x.sender_name) || 'פונה בלי שם';
@@ -1600,9 +1623,10 @@
 
   function adminVisible() {
     const q = admQuery.value.trim();
-    return (adminItems || []).filter(isAdminRow).filter((x) => (q
+    const list = (adminItems || []).filter(isAdminRow).filter((x) => (q
       ? [adminName(x), x.body, adminTopic(x), x.reference, x.contact, x.contact_if_provided].filter(Boolean).join(' ').includes(q)
-      : adminGroup(x) === adminView));
+      : adminGroup(x) === adminView && ADMIN_KINDS[adminKind][1](x)));
+    return adminPrefs().oldFirst ? list.reverse() : list;
   }
 
   function adminAgo(iso) {
@@ -1709,12 +1733,31 @@
       type: 'button', 'data-adm-view': id, 'aria-pressed': String(adminView === id),
       onclick: () => {
         adminView = id;
+        adminKind = 'all';
         adminEdit = null;
         adminCur = ADMIN_SMALL.matches ? null : adminVisible()[0]?.key ?? null;
         admRows.scrollTop = 0;
         renderAdmin();
       },
     }, label, id === 'wait' && waiting ? h('span', { class: 'n' }, String(waiting)) : null)));
+
+    const kinds = adminKindsNow();
+    admKinds.hidden = searching || !kinds.length;
+    const inView = (adminItems || []).filter((x) => isAdminRow(x) && adminGroup(x) === adminView);
+    admKinds.replaceChildren(...kinds.map((id) => {
+      const n = inView.filter(ADMIN_KINDS[id][1]).length;
+      return h('button', {
+        type: 'button', 'data-adm-kind': id, 'aria-pressed': String(adminKind === id),
+        onclick: () => {
+          adminKind = id;
+          adminEdit = null;
+          adminCur = ADMIN_SMALL.matches ? null : adminVisible()[0]?.key ?? null;
+          admRows.scrollTop = 0;
+          renderAdmin();
+          $$('[data-adm-kind]', admKinds).find((b) => b.dataset.admKind === id)?.focus({ preventScroll: true });
+        },
+      }, ADMIN_KINDS[id][0], id !== 'all' && n ? h('span', { class: 'n' }, String(n)) : null);
+    }));
 
     const scroll = admRows.scrollTop;
     const focusKey = admRows.contains(document.activeElement) ? document.activeElement.closest('[data-key]')?.dataset.key : null;
@@ -1739,6 +1782,7 @@
     });
     admRows.replaceChildren(...(rows.length ? rows : [
       admQuery.value.trim() ? adminEmpty('לא נמצא', 'אפשר לנסות שם אחר או מילה אחרת.')
+        : adminKind !== 'all' ? adminEmpty('', { c: 'אין כאן תגובות.', t: 'אין כאן פניות.', rep: 'אין תגובות שדווחו.', prog: 'אין פניות בטיפול.' }[adminKind])
         : adminView === 'wait' ? adminEmpty('הכול טופל', isRabbi ? 'אין תגובות שמחכות.' : 'אין תגובות או פניות שמחכות.')
           : adminEmpty('', 'אין כאן כלום.')]));
     admRows.scrollTop = scroll;
@@ -1762,11 +1806,12 @@
 
   function adminMessage({ name, at, body, official, muted, label, tools }) {
     return h('article', { class: `adm-msg${official ? ' is-answer' : ''}${muted ? ' is-muted' : ''}` },
-      h('div', { class: 'adm-msg-h' }, h('b', null, h('bdi', null, name)), adminTime(at), label && h('span', null, label), ...(tools || [])),
+      h('div', { class: 'adm-msg-h' }, h('b', null, h('bdi', null, name)), adminTime(at), label && h('span', null, label), tools?.some(Boolean) && h('div', { class: 'adm-tools' }, ...tools)),
       h('div', { class: 'adm-msg-b', dir: 'auto' }, body));
   }
   const adminNote = (icon, text, warn) => h('p', { class: `adm-note${warn ? ' is-warn' : ''}` }, makeSvgIcon(icon), h('span', null, text));
-  const adminTool = (label, fn) => h('button', { type: 'button', class: 'adm-tool', onclick: fn }, label);
+  const adminTool = (label, fn) => h('button', { type: 'button', class: 'adm-tool', onclick: fn }, ...(label === 'עריכה' ? [makeSvgIcon('edit')] : []), label);
+
 
   function startAdminEdit(key) {
     adminEdit = key;
@@ -1866,6 +1911,27 @@
     if (hadFocus) $('#adminReply')?.focus({ preventScroll: true });
   }
 
+  // נוסחי תשובה שחוזרים על עצמם: שומרים פעם אחת ובוחרים מהרשימה
+  function adminPhraseMenu(btn) {
+    const box = $('#adminReply');
+    const { phrases } = adminPrefs();
+    const text = box.value.trim();
+    const short = (p) => (p.length > 60 ? `${p.slice(0, 60)}…` : p);
+    return [
+      !phrases.length && !text && { label: 'כתבו תשובה שחוזרת על עצמה, ואז שמרו אותה כאן לשימוש חוזר.' },
+      ...phrases.map((p) => ({ icon: 'reply', label: short(p), run: () => {
+        box.value = (box.value.trim() ? `${box.value.trimEnd()}\n${p}` : p).slice(0, 3000);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        box.focus();
+      } })),
+      text && !phrases.includes(text) && { icon: 'plus', label: 'לשמור את מה שכתבתי', run: () => { adminPrefs({ phrases: [...phrases, text].slice(-12) }); } },
+      phrases.length && { icon: 'trash', label: 'הסרת נוסח…', run: () => openAdminMenu(btn, [
+        { label: 'איזה נוסח להסיר?' },
+        ...phrases.map((p) => ({ icon: 'trash', label: short(p), run: () => { adminPrefs({ phrases: adminPrefs().phrases.filter((q) => q !== p) }); } })),
+      ]) },
+    ];
+  }
+
   function growAdminReply() {
     const box = $('#adminReply');
     if (!box) return;
@@ -1889,6 +1955,7 @@
       pri = ['שמירת השינויים', () => adminAct('edit', editing, { text: $('#adminReply').value.trim(), stay: true }), false, !text || text === original.trim()];
       sec = ['ביטול', () => { adminDrafts.delete(`edit:${editing.key}`); adminEdit = null; renderAdmin(); }];
     } else if (x.kind === 't') {
+      if (x.state === 'resolved' && !text) sec = ['החזרה לטיפול', () => adminAct('reopen', x)];
       if (x.state === 'spam') pri = ['החזרה לרשימה', () => adminAct('reopen', x), true];
       else if (x.reply_body) pri = adminGroup(x) === 'wait' ? ['סימון כטופל', () => adminAct('resolve', x), true] : null;
       else if (text || adminGroup(x) === 'done') pri = ['שליחת התשובה', () => adminAct('reply', x, { text: $('#adminReply').value.trim() }), false, !text];
@@ -2013,7 +2080,7 @@
     commitAdminOp();
     const list = adminVisible();
     const at = list.findIndex((i) => i.key === x.key);
-    const before = { cur: adminCur, edit: adminEdit, open: adminLayer.classList.contains('is-open'), view: adminView };
+    const before = { cur: adminCur, edit: adminEdit, open: adminLayer.classList.contains('is-open'), view: adminView, kind: adminKind };
     const prev = { ...x };
     const draft = plan.draft ? adminDrafts.get(plan.draft) ?? text : null;
 
@@ -2065,6 +2132,7 @@
     op.revert();
     adminLockUntil = 0;
     adminView = op.before.view;
+    adminKind = op.before.kind;
     adminEdit = op.before.edit;
     if (op.before.open && op.before.cur) openAdminItem(op.before.cur);
     else if (!ADMIN_SMALL.matches) adminCur = op.before.cur;
@@ -2098,7 +2166,7 @@
         adminFailure = null;
         renderAdmin();
         if (adminLayer.hidden) app?.toast?.(`לא נשמר: ${text}`);
-        else showAdminToast(`לא נשמר: ${text}`, adminFind(key) ? 'לפתוח' : '', () => { admQuery.value = ''; admSearch.hidden = true; adminView = adminGroup(adminFind(key)); openAdminItem(key); }, 12000);
+        else showAdminToast(`לא נשמר: ${text}`, adminFind(key) ? 'לפתוח' : '', () => { admQuery.value = ''; admSearch.hidden = true; adminKind = 'all'; adminView = adminGroup(adminFind(key)); openAdminItem(key); }, 12000);
       }
     });
   }
@@ -2149,7 +2217,9 @@
     btn.setAttribute('aria-expanded', 'true');
     const r = btn.getBoundingClientRect();
     const own = adminLayer.getBoundingClientRect();
-    admMenu.style.top = `${r.bottom - own.top + 6}px`;
+    const below = r.bottom - own.top + 6;
+    admMenu.style.top = `${below}px`;
+    admMenu.style.maxHeight = `${own.height - below - 8}px`;
     admMenu.style.left = `${Math.max(8, Math.min(r.left - own.left, own.width - admMenu.offsetWidth - 8))}px`;
     $('button, a', admMenu)?.focus({ preventScroll: true });
   }
@@ -2157,16 +2227,28 @@
   function adminItemMenu(x) {
     const isRabbi = getCurrentRole() === 'rabbi';
     const group = adminGroup(x);
+    const sameLesson = x.kind === 'c' ? adminItems.filter((i) => isAdminRow(i) && i.lesson_id === x.lesson_id).length : 0;
+    const extra = [
+      !isRabbi && !adminEdit && $('#adminReply') && { icon: 'text', label: 'נוסחים שמורים', run: () => { const btn = $('#adminItemMenuBtn'); openAdminMenu(btn, adminPhraseMenu(btn)); } },
+      { icon: 'file', label: 'העתקת הטקסט', run: async () => {
+        let said = 'הטקסט הועתק';
+        try { await navigator.clipboard.writeText(x.body); } catch { said = 'הטקסט לא הועתק'; }
+        if (!adminOp) showAdminToast(said, '', null, 2500); // לא דורסים "ביטול" שעוד פתוח
+      } },
+    ];
     if (x.kind === 't') {
       return [
         group === 'wait' && { icon: 'check', label: 'סימון כטופל', run: () => adminAct('resolve', x) },
         group === 'wait' && { icon: 'x', label: 'ספאם', run: () => adminAct('spam', x) },
-        group === 'done' && { icon: 'reply', label: 'החזרה למחכה לך', run: () => adminAct('reopen', x) },
+        group === 'done' && { icon: 'reply', label: 'החזרה לטיפול', run: () => adminAct('reopen', x) },
+        ...extra,
         { label: h('span', null, 'מספר אסמכתא', h('bdi', { dir: 'ltr' }, x.reference)) },
       ];
     }
     return [
       x.media_path && { icon: 'book', label: 'פתיחת השיעור', href: `/?open_comments=${encodeURIComponent(x.media_path)}` },
+      sameLesson > 1 && { icon: 'search', label: `כל התגובות על השיעור (${sameLesson})`, run: () => { closeAdminConv(); setAdminSearch(true); admQuery.value = adminTopic(x); renderAdmin(); } },
+      ...extra,
       !isRabbi && group !== 'hidden' && { icon: 'x', label: 'הסתרה', run: () => adminAct('hide', x) },
       !isRabbi && x.status === 'hidden' && { icon: 'trash', label: 'מחיקה לצמיתות', danger: true, ask: 'בטוח? אי אפשר לבטל', run: () => deleteAdminComment(x) },
     ];
@@ -2205,6 +2287,7 @@
 
   $('#adminMainMenuBtn')?.addEventListener('click', (e) => openAdminMenu(e.currentTarget, [
     { icon: 'cont', label: 'רענון הרשימה', run: () => { commitAdminOp(); adminSaving.then(refreshAdminBadge).then(() => { if (adminLoadError) showAdminToast(adminLoadError, '', null, 5000); }); } },
+    { icon: adminPrefs().oldFirst ? 'down' : 'up', label: adminPrefs().oldFirst ? 'החדש קודם' : 'הישן קודם', run: () => { adminPrefs({ oldFirst: !adminPrefs().oldFirst }); admRows.scrollTop = 0; renderAdminList(); } },
     getCurrentRole() === 'admin' && { icon: 'download', label: 'הורדת גיבוי', run: exportAdminBackup },
     { icon: document.documentElement.dataset.theme === 'day' ? 'moon' : 'sun', label: document.documentElement.dataset.theme === 'day' ? 'מצב לילה' : 'מצב יום', run: () => $('#themeBtn')?.click() },
     { icon: 'home', label: 'חזרה לאתר', run: () => closeAdmin() },
@@ -2221,7 +2304,7 @@
   $('#adminSearchClose')?.addEventListener('click', () => setAdminSearch(false));
   admQuery?.addEventListener('input', () => renderAdminList());
   adminLayer?.addEventListener('click', (e) => {
-    if (!admMenu.hidden && !admMenu.contains(e.target) && !adminMenuBtn?.contains(e.target)) closeAdminMenu();
+    if (!admMenu.hidden && e.target.isConnected && !admMenu.contains(e.target) && !adminMenuBtn?.contains(e.target)) closeAdminMenu();
   });
 
   // ---- פתיחה וסגירה ----
@@ -2250,6 +2333,7 @@
     if (adminLayer.hidden) {
       adminReturnFocus = triggerEl || document.activeElement;
       adminView = 'wait';
+      adminKind = 'all';
       adminCur = null;
       adminEdit = null;
       admSearch.hidden = true;

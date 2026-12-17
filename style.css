@@ -2108,6 +2108,13 @@ body.building .top{ display: none; }
 .adm .adm-views button { flex: 1; min-height: 40px; border-radius: 9px; text-align: center; font-weight: 500; font-size: 0.9375rem; color: var(--text-2); transition: background .16s, color .16s; }
 .adm .adm-views button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
 .adm-views .n { margin-inline-start: 5px; opacity: .75; font-variant-numeric: tabular-nums; }
+/* סינון: תמיד גלוי, גם כשאין פריטים, כדי שיהיה ברור איפה הדיווחים */
+.adm-kinds { display: flex; justify-content: space-between; margin: 6px -4px 0; }
+.adm .adm-kinds button { position: relative; isolation: isolate; min-height: 40px; padding: 0 8px; font-size: 0.875rem; white-space: nowrap; color: var(--text-2); }
+.adm .adm-kinds button[aria-pressed="true"] { color: var(--text); font-weight: 600; }
+.adm .adm-kinds button[aria-pressed="true"]::before { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: 15px; background: var(--surface-2); }
+.adm-kinds:not(:has(:nth-child(4))) { justify-content: flex-start; gap: 6px; }
+.adm-kinds .n { margin-inline-start: 4px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .adm-search { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-inline: 14px 2px; border-radius: 12px; background: var(--surface-2); color: var(--text-3); }
 .adm-search input { flex: 1; min-width: 0; height: 48px; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; caret-color: var(--accent); }
 .adm-search input::-webkit-search-cancel-button { display: none; }
@@ -2160,7 +2167,9 @@ body.building .top{ display: none; }
 .adm-msg-h b { font-weight: 600; }
 .adm-msg-h :is(time, span) { font-size: 0.875rem; color: var(--text-3); }
 .adm-msg-b { max-width: 68ch; font-size: var(--adm-read); line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
-.adm-tool { position: relative; font-size: 0.875rem; font-weight: 500; color: var(--accent); }
+.adm-tools { display: flex; gap: 14px; }
+.adm-tool { position: relative; display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; font-weight: 500; color: var(--accent); }
+.adm-tool .i { width: 15px; height: 15px; }
 .adm-tool::after { content: ""; position: absolute; inset: -12px -6px; }
 .adm-note { display: flex; align-items: flex-start; gap: 10px; max-width: 46rem; margin: 0; color: var(--text-2); font-size: 0.9375rem; overflow-wrap: anywhere; }
 .adm-note .i { width: 20px; height: 20px; margin-top: 1px; color: var(--accent); }
@@ -2183,7 +2192,7 @@ body.building .top{ display: none; }
 .adm-btn:disabled { opacity: .45; cursor: default; }
 
 /* תפריט והודעת ביטול */
-.adm-menu { position: absolute; z-index: 3; min-width: 240px; max-width: calc(100vw - 16px); padding: 6px; border-radius: 14px; background: var(--surface-2); box-shadow: 0 16px 44px oklch(0 0 0 / 0.4), 0 0 0 1px var(--line); }
+.adm-menu { position: absolute; z-index: 3; min-width: 240px; max-width: min(380px, calc(100vw - 16px)); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-2); box-shadow: 0 16px 44px oklch(0 0 0 / 0.4), 0 0 0 1px var(--line); }
 .adm-menu :is(button, a) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 12px; border-radius: 9px; }
 .adm-menu .i { width: 20px; height: 20px; color: var(--text-3); }
 .adm-menu .is-danger, .adm-menu .is-danger .i { color: var(--adm-danger); }
@@ -2200,6 +2209,7 @@ body.building .top{ display: none; }
   .adm-ok:hover, .adm-btn.pri:not(:disabled):hover { background: var(--adm-gold-hover); color: var(--adm-gold-ink); }
   .adm-btn.sec:hover, .adm-menu :is(button, a):hover { background: var(--hover); }
   .adm-tool:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .adm .adm-kinds button:hover { color: var(--text); }
   .adm-toast button:hover { background: oklch(1 0 0 / 0.1); }
 }
 @media (max-width: 859px) {
