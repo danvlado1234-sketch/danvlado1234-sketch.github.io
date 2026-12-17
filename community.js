@@ -1063,7 +1063,8 @@
           <p class="yt-err" role="alert" hidden></p>
           <div class="ct-a"><button class="yt-btn is-main">שליחה</button><a class="yt-btn is-quiet" target="_blank" rel="noopener noreferrer">או בוואטסאפ</a></div></form></section>
       <section class="ct-p" id="contactMail"><h2>השיעורים במייל</h2><p>פרשה, מועדים ועיון יגיעו אליכם כשהם עולים לאתר. אפשר לבקש הסרה בכל עת, בתשובה לאחד המיילים.</p>
-        <form class="ct-m" novalidate><input type="email" inputmode="email" autocomplete="email" maxlength="254" dir="ltr" aria-label="כתובת המייל שלכם" placeholder="name@example.com"><button class="yt-btn is-main">הצטרפות</button></form><p class="yt-err" role="alert" hidden></p></section></div>`);
+        <form class="ct-m" novalidate><input type="email" inputmode="email" autocomplete="email" maxlength="254" dir="ltr" aria-label="כתובת המייל שלכם" placeholder="name@example.com"><button class="yt-btn is-main">הצטרפות</button></form><p class="yt-err" role="alert" hidden></p></section>
+      <p class="foot"><a href="/privacy.html" target="_blank" rel="noopener">מדיניות פרטיות</a></p></div>`);
     const my = $('.ct-my', page), sent = $('.ct-sent', page), form = $('.ct-f', page);
     const text = $('textarea', form), who = $('[name=who]', form), back = $('[name=back]', form), no = $('[name=no]', form), send = $('.is-main', form), error = $('.yt-err', form);
 

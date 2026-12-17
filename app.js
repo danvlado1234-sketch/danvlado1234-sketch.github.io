@@ -407,6 +407,7 @@
     if (want('p') || want('i')) html += row('עיון — הקרוב ראשון', iyunMoadim().flatMap(iyItems).map(iyunCard), ['כל המועדים', '#/iyun']);
     if (filter === 'm') for (const [s, ms] of SEDARIM) { const r = ms.filter(m => masechet[m]); if (r.length) html += row(`סדר ${s}`, ms.map(posterCard)); }
     if (want('m')) html += `<section class="row"><div class="row-head"><h2>ששת סדרי משנה</h2></div>${tiles()}</section>`;
+    html += '<p class="foot"><a href="/privacy.html" target="_blank" rel="noopener">מדיניות פרטיות</a></p>'; // בלשונית נפרדת, כדי ששיעור שמתנגן לא ייעצר
     return html;
   }
 

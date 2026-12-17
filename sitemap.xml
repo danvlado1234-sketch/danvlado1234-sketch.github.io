@@ -6,4 +6,8 @@
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
+  <url>
+    <loc>https://vladomirsky.com/privacy.html</loc>
+    <lastmod>2026-12-17</lastmod>
+  </url>
 </urlset>
