@@ -1847,18 +1847,19 @@ body.building .top{ display: none; }
 .ct :is(textarea, input):focus-visible{ outline: 2px solid var(--text); outline-offset: 0; }
 .ct input:placeholder-shown{ direction: rtl; }
 .ct-2{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.ct-2 label{ display: grid; gap: 6px; align-content: start; font-size: 0.975rem; color: var(--text-2); } .ct-2 input{ color: var(--text); } .ct-2 input:disabled{ opacity: 0.45; }
+.ct-n{ justify-self: start; display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text-2); cursor: pointer; } .ct .ct-n input{ flex: none; width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--main); }
 .ct .yt-btn{ min-height: 46px; border-radius: 23px; padding: 0 24px; font-size: 1.0625rem; }
 .ct-sent{ display: grid; gap: 8px; margin-bottom: 18px; }
 .ct-sent p{ justify-self: start; max-width: 85%; padding: 10px 14px; border-radius: 16px; border-end-start-radius: 5px; background: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
 .ct-sent small{ display: flex; align-items: center; gap: 6px; font-size: 0.9375rem; color: var(--text-2); }
 
-.ct-sent small .i, .ct-ok .i{ flex: none; } .ct-sent code{ font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
+.ct-sent small .i, .ct-ok .i{ flex: none; } .ct-sent bdi{ font-weight: 600; overflow-wrap: anywhere; }
 .ct-k{ display: flex; flex-wrap: wrap; gap: 8px; }
 .ct h2{ margin: 0 0 4px; font: 700 1.1875rem/1.3 var(--f-ui); }
 .ct-m{ grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
 .ct .ct-m .yt-btn{ min-height: 49px; border-radius: 12px; }
 .ct .ct-ok{ display: flex; gap: 8px; margin-top: 12px; color: var(--text); }
-.ct-d summary{ cursor: pointer; min-height: 32px; color: var(--text-2); line-height: 1.5; }
 .ct-my{ display: grid; gap: 10px; margin-bottom: 18px; }
 .ct-t{ padding: 8px 14px 12px; border-radius: 12px; background: var(--soft); }
 .ct-t header{ display: flex; align-items: center; gap: 8px; } .ct-t small{ flex: 1; color: var(--text-2); font-size: 0.9rem; }
@@ -1893,3 +1894,4 @@ body.has-bar .inv{ bottom: calc(var(--bar-h) + 24px); }
 .mail-confirm-card .yt-err{ color: var(--bad); }
 .mail-confirm-card .yt-btn{ min-height: 48px; margin-top: 8px; padding: 0 28px; border-radius: 24px; font-size: 1.0625rem; }
 .mail-confirm-card small{ font-size: 0.9375rem; color: var(--ink-2); }
+.adm-acts:not([hidden]){ flex-wrap: wrap; }
