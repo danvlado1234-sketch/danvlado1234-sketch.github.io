@@ -1,6 +1,6 @@
-// דף שיעור כמו דף צפייה ביוטיוב: השיעור למעלה, התגובות מתחתיו, השיעורים הבאים לצידו. וגם תפריט שלוש הנקודות,
-// וההזמנה הקטנה לקבל את השיעורים במייל. (דניאל, 17.12.2026, מ-239; ההדמיה: design-studio/projects/shiurim/mocks/comments)
-// התגובות עצמן, השליחה והפניות נמצאות ב-community.js. הכתובת של שיעור: #/s/<מזהה השיעור>.
+// מסך התגובות של שיעור (נפרד מהנגן, כמו ביוטיוב מיוזיק), תפריט שלוש הנקודות, וההזמנה הקטנה לקבל את השיעורים במייל.
+// הפעלת שיעור פותחת את הנגן בלבד; לתגובות נכנסים רק בלחיצה על "תגובות" (דניאל, 17.12.2026, מ-239).
+// התגובות עצמן, השליחה והפניות נמצאות ב-community.js. הכתובת: #/s/<מזהה השיעור>.
 (() => {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -25,98 +25,63 @@
   const label = id => C()?.label(id) || 'תגובות';
   let app = null;
 
-  /* ---- דף השיעור ---- */
+  /* ---- מסך התגובות ---- */
   const href = id => '#/s/' + encodeURIComponent(id);
   const here = () => { try { const [, a, b] = location.hash.split('/'); return a === 's' ? decodeURIComponent(b) : null; } catch { return null; } };
   const saved = id => !!app.lists().find(l => l.fav)?.ids.includes(id);
   const when = it => it.date ? app.rel(it.date) : it.year || '';
   const pic = (it, w, h) => esc(app.IMG(app.artOf(it), w, h));
   const name = it => { const f = app.fullName(it).trim(), m = it.kind === 'm' && f.match(/^(.*) (\S+), (\S+)$/); return m ? `${m[1]} פרק ${m[2]}, משנה ${m[3]}` : f; };
-  function nextOf(it) {
-    if (it.kind === 'm') {
-      const all = app.items.filter(i => i.kind === 'm' && i.masechet === it.masechet).sort((a, b) => a.perek - b.perek || a.nums[0] - b.nums[0]), k = all.indexOf(it);
-      return { t: all[k + 1] ? 'השיעורים הבאים' : 'עוד במסכת', l: [...all.slice(k + 1), ...all.slice(0, k).reverse()].slice(0, 8) };
-    }
-    const rest = app.items.filter(i => i.kind === it.kind && i !== it).sort((a, b) => (b.date || '').localeCompare(a.date || '')), same = rest.filter(i => i.title === it.title);
-    return { t: 'עוד שיעורים', l: [...same, ...rest.filter(i => !same.includes(i))].slice(0, 8) };
-  }
+  let back = null; // נכנסנו מהנגן המלא: "חזור" מחזיר אליו
+  let spot = null; // המקום ברשימה שממנו נכנסנו
+  const scroller = () => (isMob() ? document.scrollingElement : $('#main'));
   function page(id) {
-    const it = app.byId[id], nx = nextOf(it);
-    return `<article class="ls" data-ls="${esc(id)}"><img class="ls-amb" src="${pic(it, 480, 480)}" alt="">
-      <a class="up-link" href="${app.seriesHref(it)}">${ic('back')}${esc(it.kind === 'm' ? `מסכת ${it.masechet}` : it.iyun ? 'עיון' : app.seriesName(it))}</a>
-      <div class="ls-g"><div class="ls-st"><img src="${pic(it, 1280, 720)}" alt="">
-          <button type="button" class="ls-pl" aria-label="נגינה">${ic('play')}</button>
-          <div class="ls-sc" dir="ltr" hidden><span data-t0>0:00</span><input type="range" min="0" max="1000" value="0" aria-label="מיקום בשיעור"><span data-t1></span></div></div>
-        <div class="ls-in"><h1>${esc(name(it))}</h1>
-          <div class="ls-by"><i class="ls-rav" aria-hidden="true"></i><p><b>הרה״ג רבי יצחק ולדומירסקי</b><span>${esc(when(it))}</span></p></div>
-          <div class="ls-ac">${it.pdf ? `<a class="ls-b is-key" href="${esc(it.pdf)}" target="_blank" rel="noopener">${ic('file')}סיכום כתוב</a>` : ''}
-            <button type="button" class="ls-b" data-a="cm">${ic('chat')}<span data-cnt="${esc(id)}">${label(id)}</span></button>
-            <button type="button" class="ls-b" data-a="save" aria-pressed="${saved(id)}">${ic('save')}<span>${saved(id) ? 'שמור' : 'שמירה'}</span></button>
-            <button type="button" class="ls-b" data-a="share">${ic('share')}שיתוף</button>
-            <button type="button" class="ls-b is-ic" data-more="${esc(id)}" aria-label="עוד פעולות" aria-haspopup="menu">${ic('dots')}</button></div>
-          ${it.kind === 'm' ? '<button type="button" class="ls-tx" aria-expanded="false"><span class="ls-t">טוען את לשון המשנה</span><b>להצגת כל המשנה</b></button>' : ''}</div>
-        ${nx.l.length ? `<aside class="ls-nx"><h2>${nx.t}</h2><div>${nx.l.map((x, k) => `<a href="${href(x.id)}" data-go="${esc(x.id)}"><img loading="lazy" src="${pic(x, 400, 225)}" alt="" style="object-position:${(k * 37 + 20) % 100}% ${(k * 23 + 30) % 100}%"><span><b>${esc(name(x))}</b><small>${esc(when(x))}</small></span></a>`).join('')}</div></aside>` : ''}
-        <div class="ls-cm"></div></div></article>`;
-  }
-  const clock = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  function syncStage() {
-    const p = $('.ls'); if (!p) return;
-    const a = app.audio, me = app.getNowId() === p.dataset.ls, on = me && !a.paused, b = $('.ls-pl', p);
-    if (b.dataset.on !== String(on)) { b.dataset.on = on; b.innerHTML = ic(on ? 'pause' : 'play'); b.setAttribute('aria-label', on ? 'השהיה' : 'נגינה'); }
-    const sc = $('.ls-sc', p), r = $('input', sc), d = a.duration; sc.hidden = !me || !(d > 0);
-    if (sc.hidden) return;
-    if (!r.matches(':active')) r.value = a.currentTime / d * 1000;
-    r.style.setProperty('--p', r.value / 10 + '%'); r.setAttribute('aria-valuetext', `${clock(a.currentTime)} מתוך ${clock(d)}`);
-    $('[data-t0]', sc).textContent = clock(a.currentTime); $('[data-t1]', sc).textContent = clock(d);
-  }
-  const start = id => { if (app.getNowId() !== id) app.play(id); else if (app.audio.paused) app.audio.play().catch(() => {}); };
-  function enter(id) { if (here() !== id) app.navigate(href(id)); start(id); }
-  let toCm = false;
-  function mount() {
-    const id = here(), p = $('.ls'); document.documentElement.classList.toggle('is-lesson', !!p); if (!p) return;
     const it = app.byId[id];
-    C()?.mountComments($('.ls-cm', p), id);
-    $('.ls-pl', p).onclick = () => { if (app.getNowId() === id && !app.audio.paused) app.audio.pause(); else start(id); };
-    $('.ls-sc input', p).oninput = e => { const a = app.audio; if (a.duration) a.currentTime = e.target.value / 1000 * a.duration; e.target.style.setProperty('--p', e.target.value / 10 + '%'); };
-    $$('[data-a]', p).forEach(b => { b.onclick = () => act(b.dataset.a, id); });
-    const tx = $('.ls-tx', p);
-    if (tx) {
-      const t = $('.ls-t', tx), fit = () => { $('b', tx).hidden = tx.getAttribute('aria-expanded') !== 'true' && t.scrollHeight <= t.clientHeight + 2; };
-      tx.onclick = () => { const o = tx.getAttribute('aria-expanded') !== 'true'; tx.setAttribute('aria-expanded', o); $('b', tx).textContent = o ? 'פחות' : 'להצגת כל המשנה'; fit(); };
-      app.sefariaPerek(it.masechet, it.perek).then(a => { const s = a && it.nums.map(n => a[n - 1]).filter(Boolean).join(' '); if (s) { t.textContent = s; fit(); } else tx.remove(); });
+    return `<article class="ls" data-ls="${esc(id)}"><img class="ls-amb" src="${pic(it, 480, 480)}" alt="">
+      <a class="up-link" href="${app.seriesHref(it)}">${ic('back')}${back ? 'חזרה לנגן' : esc(it.kind === 'm' ? `מסכת ${it.masechet}` : it.iyun ? 'עיון' : app.seriesName(it))}</a>
+      <header class="ls-hd"><img src="${pic(it, 240, 240)}" alt=""><div><h1>${esc(name(it))}</h1><span>${esc(when(it))}</span></div>
+        <button type="button" class="yt-btn ls-go">להאזנה</button></header>
+      <div class="ls-cm"></div></article>`;
+  }
+  function syncGo() {
+    const p = $('.ls'); if (!p) return;
+    $('.ls-go', p).hidden = app.getNowId() === p.dataset.ls; // השיעור שמתנגן: הנגן כבר כאן למטה
+  }
+  function mount() {
+    const id = here(), p = $('.ls'); document.documentElement.classList.toggle('is-lesson', !!p);
+    if (!p) {
+      const b = back, s = spot; back = spot = null;
+      if (s?.hash === (location.hash || '#/')) scroller().scrollTop = s.y;
+      if (b && b.hash === (location.hash || '#/') && b.id === app.getNowId()) setTimeout(() => app.openNP(), 0);
+      return;
     }
-    syncStage();
-    if (toCm) { toCm = false; setTimeout(() => $('.ls-cm', p)?.scrollIntoView({ block: 'start' }), 60); }
+    C()?.mountComments($('.ls-cm', p), id);
+    $('.ls-go', p).onclick = () => app.play(id, true);
+    $('.up-link', p).addEventListener('click', e => { if (back) { e.preventDefault(); e.stopPropagation(); history.back(); } });
+    syncGo();
   }
   function openComments(id) {
     if (!id) { app.toast('בחרו שיעור כדי לקרוא ולכתוב תגובות'); return; }
     if (!Object.hasOwn(app.byId, id)) { app.toast('השיעור לא נמצא'); return; }
-    if (here() === id && $('.ls')) { // כבר בדף: סוגרים את הנגן המלא אם הוא פתוח, ויורדים לתגובות
-      if ($('#np').classList.contains('is-open')) $('#npClose').click();
-      $('.ls-cm').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      return;
-    }
-    toCm = true; app.navigate(href(id));
+    const inNP = !$('#np').hidden;
+    if (here() === id && $('.ls')) { if (inNP) $('#npClose').click(); return; } // כבר במסך התגובות, מתחת לנגן
+    back = inNP && !here() ? { id, hash: location.hash || '#/' } : null;
+    if (!here()) spot = { hash: location.hash || '#/', y: scroller().scrollTop };
+    app.navigate(href(id));
   }
-  document.addEventListener('click', e => {
-    const go = e.target.closest('[data-go]'); if (!go || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault(); e.stopImmediatePropagation(); enter(go.dataset.go);
-  }, true);
 
   /* ---- פעולות על שיעור, ותפריט שלוש הנקודות ---- */
   function act(k, id) {
     const it = app.byId[id]; if (!it) return;
-    if (k === 'now') start(id);
+    if (k === 'now') app.play(id, true);
     if (k === 'next') app.playNext(id);
     if (k === 'queue') app.addToQueue(id);
-    if (k === 'open') app.navigate(href(id));
     if (k === 'cm') openComments(id);
     if (k === 'pdf') window.open(it.pdf, '_blank', 'noopener');
     if (k === 'save') {
       if (saved(id)) { const f = app.lists().find(l => l.fav); f.ids = f.ids.filter(x => x !== id); app.saveLists(); app.toast('הוסר מהשמורים'); } else app.saveToFav(id);
-      $$('.ls [data-a=save]').forEach(b => { b.setAttribute('aria-pressed', saved(id)); $('span', b).textContent = saved(id) ? 'שמור' : 'שמירה'; });
     }
-    if (k === 'share') { const url = location.origin + '/' + href(id); (navigator.share ? navigator.share({ title: name(it), url }) : navigator.clipboard.writeText(url).then(() => app.toast('הקישור לשיעור הועתק'))).catch(() => {}); }
+    if (k === 'share') { const url = location.origin + location.pathname + app.seriesHref(it); (navigator.share ? navigator.share({ title: name(it), url }) : navigator.clipboard.writeText(url).then(() => app.toast('הקישור הועתק'))).catch(() => {}); }
     if (k === 'dl') { app.toast('השיעור יורד'); app.saveFile(id); }
   }
   let mn = null;
@@ -127,11 +92,10 @@
   function openMenu(id, from) {
     if (mn) { const same = mn.from === from; shutMenu(); if (same) return; }
     const it = app.byId[id]; if (!it) return;
-    const cur = app.getNowId(), onPage = here() === id && from?.closest('.ls'), sheet = isMob();
+    const cur = app.getNowId(), sheet = isMob();
     const G = [cur && cur !== id ? [['next', 'next', 'לנגן אחרי השיעור הנוכחי'], ['queue', 'queue', 'להוסיף לסוף התור']] : cur === id ? [] : [['now', 'play', 'לנגן עכשיו']],
-      onPage ? [] : [['open', 'back', 'לדף השיעור'], ['cm', 'chat', C()?.count(id) ? label(id) : 'לכתוב תגובה']],
-      onPage ? [['dl', 'dl', 'להוריד']] : [['save', 'save', saved(id) ? 'להסיר מהשמורים' : 'לשמור לאחר כך'], ['share', 'share', 'לשתף'], ['dl', 'dl', 'להוריד'], ...(it.pdf ? [['pdf', 'file', 'לסיכום הכתוב']] : [])]].filter(g => g.length);
-    if (onPage && cur === id) G.push([['pl', 'queue', 'לתור ההשמעה']]);
+      [['cm', 'chat', C()?.count(id) ? label(id) : 'לכתוב תגובה']],
+      [['save', 'save', saved(id) ? 'להסיר מהשמורים' : 'לשמור לאחר כך'], ['share', 'share', 'לשתף'], ['dl', 'dl', 'להוריד'], ...(it.pdf ? [['pdf', 'file', 'לסיכום הכתוב']] : [])]].filter(g => g.length);
     const box = el(`<div class="mn${sheet ? ' is-sheet' : ''}" data-mn="${esc(id)}"><div class="mn-dim"></div><div class="mn-p" role="menu" tabindex="-1" aria-label="${esc(name(it))}"><img class="yt-bg" src="${pic(it, 320, 320)}" alt="">
       <header><img src="${pic(it, 240, 135)}" alt=""><p><b>${esc(name(it))}</b><span>${esc(when(it))}</span></p></header>
       ${G.map(g => `<div>${g.map(([k, i, t]) => `<button type="button" role="menuitem" data-k="${k}"${k === 'save' && saved(id) ? ' class="is-set"' : ''}>${ic(i)}${esc(t)}</button>`).join('')}</div>`).join('')}</div></div>`);
@@ -151,7 +115,7 @@
     from?.setAttribute('aria-expanded', true); if (sheet) app.pushOverlay('lmenu', () => shutMenu());
     box.addEventListener('click', e => {
       e.stopPropagation(); const b = e.target.closest('[data-k]'); if (!b) { if (e.target.closest('.mn-dim')) shutMenu(true); return; }
-      const k = b.dataset.k; shutMenu(); if (k === 'pl') $('#barQueue').click(); else act(k, id);
+      const k = b.dataset.k; shutMenu(); act(k, id);
     });
     if (sheet) { // גרירה למטה סוגרת
       let y = null; const hd = $('header', pn);
@@ -203,12 +167,12 @@
   window.ShiurimLesson = {
     init(a) {
       app = a;
-      ['play', 'pause', 'timeupdate', 'loadedmetadata', 'emptied'].forEach(n => app.audio.addEventListener(n, syncStage));
+      ['play', 'loadedmetadata', 'emptied'].forEach(n => app.audio.addEventListener(n, syncGo));
       // אחרי 40 שניות באתר, ואז בודקים שוב מדי דקה אם זה רגע שקט
       const tick = () => { if (canInvite()) invite(); else if (!S.get('mailAsk', {}).joined) setTimeout(tick, 60000); };
       setTimeout(tick, 40000);
     },
-    page, enter, openComments, openMenu, act, href, ic, esc, el, name,
+    page, openComments, openMenu, act, href, ic, esc, el, name,
     onRoute() { shutMenu(); if (/^#\/contact/.test(location.hash)) hideInvite(); mount(); },
     joinedMail() { mark({ joined: true }); }, // ההזמנה נשארת פתוחה כדי להראות שההרשמה נקלטה
   };

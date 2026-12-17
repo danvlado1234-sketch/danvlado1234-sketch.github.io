@@ -301,7 +301,7 @@
     const map = { search: 'חיפוש', library: 'הספרייה שלי', iyun: 'עיון', admin: 'ניהול', contact: 'יצירת קשר', fav: 'השמורים שלי', queue: 'התור' };
     if (p[0] === 'm') return `משנה · ${p[1] || ''}${p[2] ? ' פרק ' + p[2] : ''}`;
     if (p[0] === 'p') return `פרשה/מועד · ${p[1] || ''}`;
-    if (p[0] === 's') return `דף שיעור · ${(p[p.length - 1] || '').replace(/\.\w+$/, '').replace(/_/g, ' ')}`;
+    if (p[0] === 's') return `תגובות · ${(p[p.length - 1] || '').replace(/\.\w+$/, '').replace(/_/g, ' ')}`;
     if (p[0] === 'book') return `חומש ${p[1] || ''}`;
     if (p[0] === 'seder') return `סדר ${p[1] || ''}`;
     if (p[0] === 'iyun' && p[1]) return `עיון · ${p[1]}`;

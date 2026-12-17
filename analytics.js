@@ -267,15 +267,14 @@
     const t = e.target && e.target.closest ? e.target : null;
     if (!t) return;
     const c = s => t.closest(s);
-    // תפריט שלוש הנקודות, והכפתורים בדף השיעור (lesson.js)
-    const mi = c('.mn [data-k]') || c('.ls [data-a]');
+    // תפריט שלוש הנקודות (lesson.js)
+    const mi = c('.mn [data-k]');
     if (mi) {
-      const k = mi.dataset.k || mi.dataset.a, id = mi.dataset.k ? c('.mn').dataset.mn : c('.ls').dataset.ls;
+      const k = mi.dataset.k, id = c('.mn').dataset.mn;
       const map = { next: 'queue_add', queue: 'queue_add', save: 'favorite', cm: 'comments_open', share: 'share', dl: 'download', pdf: 'pdf_open' };
       if (map[k]) track(map[k], Object.assign(info(id), { l: k }));
       return;
     }
-    const lp0 = c('.ls a[href*=".pdf"]'); if (lp0) { track('pdf_open', info(c('.ls').dataset.ls)); return; }
     const cm = c('[data-comments]'); if (cm) { track('comments_open', info(cm.dataset.comments || (A && A.getNowId()))); return; }
     if (c('[data-feedback]')) { track('comments_open', nowInfo()); return; }
     if (c('#npDownload') || c('#dock [data-act=download]')) { track('download', nowInfo()); return; }

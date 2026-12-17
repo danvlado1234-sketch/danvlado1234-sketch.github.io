@@ -1004,12 +1004,15 @@
   }
   const npTitle = it => it.kind === 'm' ? `משנה ${it.nums.map(heb).join('–')}` : (it.iyun || seriesName(it));
   const npSub = it => it.kind === 'm' ? `${it.masechet} · פרק ${heb(it.perek)}` : it.iyun ? `עיון · ${seriesName(it)} · ${it.year}` : `${it.moed ? 'ווארט לחג' : 'ווארט על הפרשה'} · ${it.year}${it.tag ? ' · ' + it.tag : ''}`;
-  function play(id) {
+  // open: לחיצה על שיעור פותחת ישר את הנגן המלא, כמו יוטיוב מיוזיק (דניאל, 30.10).
+  // בלי open (תור, בניית רשימה) — רק הסרגל הקטן.
+  function play(id, open = false) {
     const it = byId[id]; if (!it) return;
     if (nowId === id) { toggle(); return; }
     hist.length = 0;
     userQ = userQ.filter(x => x !== id);
     nowFrom = 'direct'; nowOrigin = 'series'; contQ = contFor(it); load(it, true);
+    if (open && !building) openNP();
   }
   function load(it, autoplay) {
     if (nowId && audioLoadedId === nowId) saveProg();
@@ -1650,7 +1653,8 @@
   $('#npMini').addEventListener('click', () => setPane(null));
   for (const b of [$('#npTextBtn'), $('#npQueueBtn'), ...$$('.np-tabs [role=tab]')]) b.addEventListener('click', () => setPane(pane === b.dataset.pane && !b.matches('[role=tab]') ? null : b.dataset.pane));
   $('#npShare').addEventListener('click', () => {
-    window.ShiurimLesson.act('share', nowId);
+    const it = byId[nowId]; const url = location.origin + location.pathname + seriesHref(it);
+    (navigator.share ? navigator.share({ title: fullName(it), url }) : navigator.clipboard.writeText(url).then(() => toast('הקישור הועתק'))).catch(() => {});
   });
 
   // ---------- נייד: מגע כמו ספוטיפיי / אפל מיוזיק (דניאל, 15.10) ----------
@@ -1855,12 +1859,12 @@
     img.src = src;
   }
 
-  // לחיצה על שיעור נכנסת לדף שלו ומנגנת, כמו ביוטיוב (דניאל, 17.12). השיעור שכבר מתנגן: כפתור עם סימן ניגון/השהיה — משהה.
-  // בזמן בניית רשימה — רק מנגנים, בלי לצאת מהדף.
+  // השיעור שכבר מתנגן: כפתור עם סימן ניגון/השהיה — משהה; שורה או כרטיס — פותחים את הנגן המלא
+  // (ואם היה מושהה — ממשיכים), כמו יוטיוב מיוזיק (דניאל, 30.10; דף שיעור שנפתח בהפעלה נוסה ובוטל, 17.12)
   function tapPlay(p) {
     const id = p.dataset.play, isBtn = !!p.querySelector(':scope > svg > use[href="#i-play"], :scope > svg > use[href="#i-pause"]');
-    if (building || (id === nowId && isBtn)) { play(id); return; }
-    window.ShiurimLesson.enter(id);
+    if (id === nowId && !isBtn && !building) { if (audio.paused) toggle(); openNP(); return; }
+    play(id, true);
   }
   // לחיצה על כל דבר עם data-play
   document.addEventListener('click', e => {
@@ -2018,7 +2022,7 @@
 
   // audio + getNowFrom — לסטטיסטיקות (analytics.js): מודדים כמה נשמע בפועל ומאיפה הופעל השיעור
   window.SHIURIM_APP = { items, byId, fullName, seriesName, epName, seriesHref, toast, artOf, IMG, getNowId: () => nowId, audio, getNowFrom: () => nowFrom, navigate, pushOverlay, popOverlay,
-    isBuilding: () => !!building, play, playNext, addToQueue, saveToFav, saveLists, saveFile, lists: () => lists, sefariaPerek, rel };
+    isBuilding: () => !!building, openNP, play, playNext, addToQueue, saveToFav, saveLists, saveFile, lists: () => lists, sefariaPerek, rel };
   window.ShiurimLesson.init(window.SHIURIM_APP);
   window.ShiurimCommunity?.init(window.SHIURIM_APP);
   initNavState();
