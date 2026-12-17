@@ -11,6 +11,9 @@
   if (!location.pathname.startsWith('/manage') && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
+})();
+// קישורים ישנים (?parasha=, ?m=) → הכתובת החדשה. רץ אחרי שהדף נקרא, כי analytics.js ו-community.js קוראים קודם את הפרמטרים.
+const oldLinks = () => {
   const q = new URLSearchParams(location.search);
   window.WANT_INSTALL = q.has('install');
   if (!q.toString() || location.hash.length > 2) return;
@@ -23,7 +26,7 @@
   else if (q.has('list')) h = '#/library';
   else if (q.has('new') || q.has('app') || q.has('install')) h = '';
   if (h !== null) history.replaceState(null, '', location.pathname + h);
-})();
+};
 (async () => {
   // מקור חלופי הוא כלי לפיתוח מקומי בלבד, ותמיד מאותו שרת.
   const ROOT = (() => {
@@ -43,6 +46,9 @@
     get('Shiurim-mishnhyot/list.json'), get('Shiurim-mishnhyot/uploads.json'),
     get('shiurim-parasha/list.json'), get('shiurim-parasha/uploads.json'), get('shiurim-parasha/pdf-versions.json'),
   ]);
+  // הקובץ נטען ב-<head> במקביל לדף, כדי שהרשימות יתחילו לרדת מיד. app.js צריך את הדף ואת שאר הסקריפטים — מחכים להם.
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
+  oldLinks();
   if (failed.includes('Shiurim-mishnhyot/list.json') && failed.includes('shiurim-parasha/list.json')) {
     document.getElementById('view').innerHTML = `<div class="view-in"><h1 class="page-title">השיעורים לא נטענו</h1>
       <p class="note">כנראה אין כרגע חיבור לאינטרנט, או שהוא חלש. <a href="" style="text-decoration:underline">לנסות שוב</a></p></div>`;

@@ -67,6 +67,8 @@
     return productionConfig;
   }
 
+  const CHALLENGE_BLOCKED = 'אימות הטופס לא נטען. ייתכן שהרשת או הסינון חוסמים אותו. מה שכתבתם נשמר, ואפשר לנסות שוב או לפנות בווטסאפ.';
+
   function loadTurnstileScript() {
     if (window.turnstile) return Promise.resolve();
     if (!turnstileScript) {
@@ -74,11 +76,15 @@
         const script = document.createElement('script');
         script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
         script.async = true;
-        script.onload = resolve;
+        script.onload = () => { clearTimeout(timer); resolve(); };
         script.onerror = () => {
-          turnstileScript = null;
-          reject(new Error('טעינת האימות נכשלה. בדקו חיבור ונסו שוב.'));
+          clearTimeout(timer);
+          script.remove();
+          turnstileScript = null; // הניסיון הבא טוען מחדש
+          reject(new Error(CHALLENGE_BLOCKED));
         };
+        // סינון או רשת תקועה לא תמיד מחזירים שגיאה, ולכן לא מחכים בלי סוף
+        const timer = setTimeout(script.onerror, 12000);
         document.head.appendChild(script);
       });
     }
@@ -129,11 +135,16 @@
         note.hidden = false;
         holder.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
       }, 1200);
-      const timer = setTimeout(() => finish('אימות הטופס הסתיים ללא תשובה. הטקסט נשמר; נסו שוב.'), 120000);
+      // אימות שקט אמור להסתיים בשניות. רק אם מוצגת תיבה לסימון נותנים זמן לאדם.
+      let timer = setTimeout(() => finish(CHALLENGE_BLOCKED), 25000);
       try {
         widget = window.turnstile.render(slot, {
           sitekey: productionConfig.turnstile_sitekey, action, language: 'he', appearance: 'interaction-only',
           callback: token => finish(null, token),
+          'before-interactive-callback': () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => finish('אימות הטופס הסתיים ללא תשובה. הטקסט נשמר; נסו שוב.'), 120000);
+          },
           'error-callback': () => finish('אימות הטופס נכשל. הטקסט נשמר; נסו שוב.'),
           'expired-callback': () => finish('פג תוקף האימות. נסו שוב.'),
         });
@@ -254,7 +265,23 @@
     window.addEventListener('resize', () => { if (!mobile() || drag) reset(); });
   }
 
-  async function apiFetch(path, { method = 'GET', body, headers = {}, keepalive = false } = {}) {
+  // לכל בקשה יש מגבלת זמן: שרת או סינון שלא עונים נגמרים בהודעה ובאפשרות לנסות שוב, לא ב"טוען" אינסופי.
+  // err.status חסר = לא הגיעה תשובה. שליחה חוזרת בטוחה, כי מפתח השליחה (Idempotency-Key) נשמר.
+  const READ_POSTS = ['/v1/lessons/resolve', '/v1/comment-counts/by-media', '/v1/tickets/lookup'];
+  async function apiFetch(path, { method = 'GET', body, headers = {}, keepalive = false, timeout = method === 'GET' || READ_POSTS.includes(path) ? 12000 : 20000 } = {}) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    try {
+      return await apiRequest(path, { method, body, headers, keepalive, signal: ctrl.signal });
+    } catch (err) {
+      if (err.status) throw err;
+      throw new Error(ctrl.signal.aborted ? 'השרת לא ענה. אפשר לנסות שוב.' : 'אין חיבור לשרת כרגע. אפשר לנסות שוב.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function apiRequest(path, { method, body, headers, keepalive, signal }) {
     const opts = {
       method,
       headers: {
@@ -263,6 +290,7 @@
       cache: 'no-store',
       credentials: 'include',
       keepalive, // הבקשה מסתיימת גם אם הדף נסגר
+      signal,
     };
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
@@ -272,7 +300,8 @@
     let data = null;
     try {
       data = await res.json();
-    } catch {
+    } catch (err) {
+      if (signal.aborted) throw err;
       data = null;
     }
     if (!res.ok) {
@@ -284,6 +313,9 @@
     }
     return data;
   }
+
+  // בלי תשובה מהשרת: מרגיעים שהטקסט עדיין בטופס
+  const withSaved = (err) => (err.status || /נשמר/.test(err.message) ? err.message : `${err.message} מה שכתבתם נשמר.`);
 
   function formatDateHe(iso) {
     if (!iso) return '';
@@ -432,6 +464,7 @@
   const commentSubmitBtn = $('#commentSubmitBtn');
   const commentsNotice = $('#commentsNotice');
   const commentsList = $('#commentsList');
+  const commentsScroll = $('#commentsScroll');
 
   function saveCurrentCommentDraft() {
     if (!currentMediaPath) return;
@@ -858,7 +891,6 @@
       commentsKicker.textContent = 'תגובות על השיעור';
       commentsTitle.textContent = targetPath;
     }
-    commentsCountLabel.textContent = 'טוען תגובות…';
     commentsNotice.hidden = true;
     commentError.hidden = true;
 
@@ -880,17 +912,21 @@
       if (savedName && !commentAuthor.value) commentAuthor.value = savedName;
     }
 
-    commentsList.replaceChildren();
-    const loadingEl = document.createElement('p');
-    loadingEl.className = 'cmt-loading';
-    loadingEl.textContent = 'טוען תגובות לשיעור…';
-    commentsList.appendChild(loadingEl);
-
     resetSheet(commentsLayer);
     commentsLayer.hidden = false;
     document.body.classList.add('feedback-open');
     app?.pushOverlay?.('comments', () => closeComments(true));
+    commentsScroll.scrollTop = 0;
     commentsWriteToggle.focus();
+    await loadComments(targetPath);
+  }
+
+  async function loadComments(targetPath) {
+    commentsCountLabel.textContent = 'טוען תגובות…';
+    const loadingEl = document.createElement('p');
+    loadingEl.className = 'cmt-loading';
+    loadingEl.textContent = 'טוען תגובות לשיעור…';
+    commentsList.replaceChildren(loadingEl);
 
     const reqSeq = ++activeRequestSeq;
     try {
@@ -908,7 +944,15 @@
       const errBox = document.createElement('p');
       errBox.className = 'cmt-empty';
       errBox.textContent = err.message || 'שגיאה בטעינת התגובות.';
-      commentsList.appendChild(errBox);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn btn-ghost cmt-more';
+      retry.textContent = 'לנסות שוב';
+      retry.addEventListener('click', () => {
+        commentsWriteToggle.focus(); // הכפתור הזה נעלם; לא מאבדים את המיקוד
+        loadComments(targetPath);
+      });
+      commentsList.append(errBox, retry);
     }
   }
 
@@ -1039,7 +1083,7 @@
       refreshAdminBadge();
     } catch (err) {
       if (currentMediaPath === submittedPath) {
-        commentError.textContent = err.message || 'שגיאה בשליחת התגובה. הטקסט שכתבתם נשמר.';
+        commentError.textContent = (err.message && withSaved(err)) || 'שגיאה בשליחת התגובה. הטקסט שכתבתם נשמר.';
         commentError.hidden = false;
       } else app?.toast?.('שליחת התגובה הקודמת לא אושרה. הטיוטה נשמרה.');
       // מפתח השליחה נשמר אחרי אובדן תשובת רשת; טוקן האימות יוחלף בניסיון הבא.
@@ -1240,7 +1284,11 @@
       if (feedbackMailClose) feedbackMailClose.textContent = 'לאתר השיעורים';
       if (feedbackMailDone) feedbackMailDone.hidden = false;
     } catch (err) {
-      showConfirmInvalid(err.message || 'לא ניתן לאשר כרגע. נסו להירשם מחדש.');
+      if (err.status) showConfirmInvalid(err.message || 'לא ניתן לאשר כרגע. נסו להירשם מחדש.');
+      else if (feedbackMailConfirmError) { // לא הגיעה תשובה: הקישור עדיין תקף, והכפתור נשאר
+        feedbackMailConfirmError.textContent = err.message;
+        feedbackMailConfirmError.hidden = false;
+      }
     } finally {
       setBusy(feedbackMailConfirmBtn, false);
     }
@@ -1523,7 +1571,7 @@
       ticketIdempotencyKey = newUuid();
       refreshAdminBadge();
     } catch (err) {
-      feedbackError.textContent = err.message || 'שגיאה בשליחת הפנייה. הטקסט שכתבתם נשמר.';
+      feedbackError.textContent = (err.message && withSaved(err)) || 'שגיאה בשליחת הפנייה. הטקסט שכתבתם נשמר.';
       feedbackError.hidden = false;
     } finally {
       setBusy(feedbackSubmitBtn, false);
@@ -2272,7 +2320,7 @@
 
   async function exportAdminBackup() {
     try {
-      const snap = await apiFetch('/v1/admin/exports', { method: 'POST', headers: getAdminHeaders() });
+      const snap = await apiFetch('/v1/admin/exports', { method: 'POST', headers: getAdminHeaders(), timeout: 90000 });
       const url = URL.createObjectURL(new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' }));
       const a = h('a', { href: url, download: `shiurim-community-backup-${new Date().toISOString().slice(0, 10)}.json` });
       document.body.appendChild(a);

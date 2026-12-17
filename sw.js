@@ -4,12 +4,14 @@
 //  /Shiurim-mishnhyot/ ו-/shiurim-parasha/ הם רק דפי הפניה + list.json.
 //  לדפי הפרשות היה service worker משלו - דף ההפניה שם מסיר אותו.
 //  - הדפים ורשימות ה-JSON: קודם מהרשת (תמיד הגרסה העדכנית), ורק אם אין
-//    רשת - מהעותק השמור. לכן כל עדכון מופיע מיד.
-//  - תמונות, כריכות, אייקונים, גופנים ו-app.js/style.css: מהעותק השמור, ומתעדכנים
-//    ברקע. הקוד נטען עם ?v=<גרסה> (index.html), אז גרסה חדשה = כתובת חדשה = מיד.
+//    רשת - מהעותק השמור. לכן כל עדכון מופיע מיד. רשת שלא ענתה תוך 4 שניות - מציגים
+//    את העותק השמור, והתשובה נשמרת לפעם הבאה.
+//  - כתובת עם טביעה (?v=<גרסה> לקוד, ?h=<טביעת קובץ> לכריכות) ו-גופנים: מהעותק השמור, בלי
+//    לפנות לרשת. תוכן חדש = כתובת חדשה = מיד.
+//  - שאר הקבצים של האתר (אייקונים וכו'): מהעותק השמור, ומתעדכנים ברקע.
 //  - קובצי השמע (R2) וטקסט המשנה (ספריא) לא עוברים כאן בכלל - ישר לרשת.
 // ============================================================
-const CACHE = 'shiurim-v6';
+const CACHE = 'shiurim-v7';
 const CORE = ['/', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/favicon-32.png'];
 
@@ -31,37 +33,33 @@ function cacheKey(req){
   return url.href;
 }
 
-async function networkFirst(req){
-  const cache = await caches.open(CACHE);
-  try {
-    const res = await fetch(req);
-    if (res.ok && res.type === 'basic') cache.put(cacheKey(req), res.clone());
+const SLOW_MS = 4000;
+async function networkFirst(e){
+  const req = e.request, cache = await caches.open(CACHE);
+  const net = fetch(req).then(res => {
+    if (res.ok && res.type === 'basic') e.waitUntil(cache.put(cacheKey(req), res.clone()));
     return res;
-  } catch (err) {
-    const hit = await cache.match(cacheKey(req)) || (req.mode === 'navigate' && await cache.match('/'));
-    if (hit) return hit;
-    throw err;
-  }
+  });
+  e.waitUntil(net.catch(() => {}));
+  const hit = await cache.match(cacheKey(req)) || (req.mode === 'navigate' && await cache.match('/'));
+  if (!hit) return net;
+  const slow = new Promise(r => setTimeout(() => r(hit), SLOW_MS));
+  return Promise.race([net.catch(() => hit), slow]);
 }
 
-async function cacheFirst(req){
-  const cache = await caches.open(CACHE);
+async function cacheFirst(e, pinned){
+  const req = e.request, cache = await caches.open(CACHE);
   const hit = await cache.match(req);
+  if (hit && pinned) return hit;
   const refresh = fetch(req).then(res => {
     if (res.ok || res.type === 'opaque') {
-      cache.put(req, res.clone());
-      try {
-        const u = new URL(req.url);
-        if (u.origin === self.location.origin && u.searchParams.has('v')) {
-          cache.keys().then(keys => Promise.all(keys
-            .filter(k => { const ku = new URL(k.url); return ku.origin === u.origin && ku.pathname === u.pathname && ku.search !== u.search; })
-            .map(k => cache.delete(k)))).catch(() => {});
-        }
-      } catch {}
+      const copy = res.clone();
+      // הגרסה הקודמת של אותו קובץ כבר לא נחוצה
+      e.waitUntil((pinned ? cache.delete(req, { ignoreSearch: true }) : Promise.resolve()).then(() => cache.put(req, copy)).catch(() => {}));
     }
     return res;
   });
-  if (hit){ refresh.catch(() => {}); return hit; }
+  if (hit){ e.waitUntil(refresh.catch(() => {})); return hit; }
   return refresh;
 }
 
@@ -75,9 +73,10 @@ self.addEventListener('fetch', (e) => {
   if (/\.(m4a|mp3|mp4|pdf)$/i.test(url.pathname)) return;
   if (sameOrigin && req.mode === 'navigate' && url.pathname.toLowerCase().startsWith('/shiurim-parasha/')) return;
   if (req.mode === 'navigate' || (sameOrigin && /\.(json|html|webmanifest)$|\/$/.test(url.pathname))){
-    e.respondWith(networkFirst(req));
+    e.respondWith(networkFirst(e));
   } else if (sameOrigin || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com'){
-    e.respondWith(cacheFirst(req));
+    const pinned = url.hostname === 'fonts.gstatic.com' || (sameOrigin && (url.searchParams.has('v') || url.searchParams.has('h')));
+    e.respondWith(cacheFirst(e, pinned));
   }
   // כל השאר (קובצי השמע בענן, ספריא) - בלי התערבות
 });

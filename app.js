@@ -10,7 +10,19 @@
 
   // ---------- כריכות (Unsplash — רק גיבוי אם gen.js לא נטען) ----------
   // gen:<id> = כריכה שנוצרה (סגנון ב) · אחרת — צילום Unsplash
-  const IMG = (id, w = 800, h) => id.startsWith('gen:') ? `covers/img/series/${id.slice(4)}.jpg` : `https://images.unsplash.com/photo-${id}?w=${w}${h ? `&h=${h}` : ''}&q=72&auto=format&fit=crop`;
+  // כריכות: נטענת הגרסה הקטנה שמתאימה לרוחב (covers/img/sm, נוצרות ב-כלי-קלוד/site-images.py). GENH ב-gen.js = טביעת הקובץ,
+  // שנכנסת לכתובת (?h=): כריכה שהוחלפה מופיעה מיד, והשאר נשארות במטמון. בלי רישום שם — הקובץ המלא.
+  const GENH = window.GENH || {};
+  const genImg = (n, w) => { const v = GENH[n], s = v && !n.startsWith('wide-') && [160, 480, 720].find(x => w * ((window.devicePixelRatio || 1) < 1.5 ? 0.7 : 1) <= x); // הרוחב המבוקש כפול מהמוצג; במסך רגיל די בפחות
+    return s ? `covers/img/sm/${n}-${s}.webp?h=${v}` : `covers/img/series/${n}.jpg${v ? `?h=${v}` : ''}`; };
+  const PHOTO = (n, w) => GENH[`img/${n}`] ? `img/${n}-${w}.webp?h=${GENH[`img/${n}`]}` : `img/${n}.jpg`;
+  // גרסה קטנה שלא נטענה (קובץ חסר, דפדפן ישן בלי WebP) — חוזרים לקובץ המלא
+  document.addEventListener('error', e => {
+    const el = e.target; if (el?.tagName !== 'IMG') return;
+    const src = el.getAttribute('src') || '', full = src.replace(/^covers\/img\/sm\/(.+)-\d+\.webp.*$/, 'covers/img/series/$1.jpg').replace(/^img\/(.+)-\d+\.webp.*$/, 'img/$1.jpg');
+    if (full !== src) el.src = full;
+  }, true);
+  const IMG = (id, w = 800, h) => id.startsWith('gen:') ? genImg(id.slice(4), w) : `https://images.unsplash.com/photo-${id}?w=${w}${h ? `&h=${h}` : ''}&q=72&auto=format&fit=crop`;
   const ART = {
     // מסכתות
     'ברכות': '1609970774353-3e2ee33d8cb3', 'פאה': '1594842059196-5b6b8fa73187', 'דמאי': '1488459716781-31db52582fe9',
@@ -33,7 +45,7 @@
     'נזיקין': 'oklch(0.45 0.05 230)', 'קדשים': 'oklch(0.47 0.15 25)', 'טהרות': 'oklch(0.5 0.08 195)' };
   const FALLBACK = 'gen:daybg-sky';
   // שלט/כותרת רחבה: גרסה רחבה שנוצרה, אם יש; אחרת הכריכה
-  const HERO = (a, w = 1800) => a.startsWith('gen:') && (window.GENW || []).includes(a.slice(4)) ? `covers/img/series/wide-${a.slice(4)}.jpg` : IMG(a, w);
+  const HERO = (a, w = 1800) => a.startsWith('gen:') && (window.GENW || []).includes(a.slice(4)) ? genImg('wide-' + a.slice(4), w) : IMG(a, w);
   const MART = {}; // כריכות מסכתות (נפרד: "שבועות" ו"ראש השנה" הם גם מסכת וגם מועד)
   for (const [k, id] of Object.entries(window.GEN || {})) {
     if (k.startsWith('סדר:')) SEDER_ART[k.slice(4)] = 'gen:' + id; else if (k.startsWith('מסכת:')) MART[k.slice(5)] = 'gen:' + id; else ART[k] = 'gen:' + id;
@@ -263,13 +275,11 @@
   }
 
   // רקע דף הבית: בינתיים הצילום של הרב בשיעור (דניאל, 14.10). null = קיר הכריכות
-  const HERO_PHOTO = 'img/rabbi.jpg';
+  // ביום — הגרסה החתוכה (הרקע שלה נמס לתוך השמיים); בלילה — הצילום המלא. applyTheme מחליף כשעוברים מצב.
+  const HERO_PHOTO = () => document.documentElement.dataset.theme === 'day' ? PHOTO('rabbi-crop', 900) : PHOTO('rabbi', 1600);
   // דף הבית (דניאל, 22.11): בלי קוביות. כותרת, שם הרב, משפט אחד עם המספר, ומדף "עכשיו באתר": המשנה האחרונה ופרשת השבוע.
   // נבחר מתוך שלושה כיוונים בסטודיו (design-studio/projects/shiurim/DIRECTION.md). הכל במסך הראשון, הגלריה מציצה מתחת.
   function systemHero(latestP, latestM) {
-    const covers = [...new Set(Object.values(ART).filter(v => v.startsWith('gen:')))];
-    const wall = [];
-    while (covers.length && wall.length < 48) wall.push(...covers);
     const g = groups[weekParasha.name], pit = g ? g.items[0] : latestP;
     // השיעור על הפרשה עולה כל שבוע לקראת סוף השבוע; עד אז הכרטיס נשאר עם תמונת הפרשה, בלי כפתור.
     // פרשה שעוד לא הוקלטה — לא מנגנים במקומה את הקודמת (דניאל, 19.10)
@@ -296,8 +306,8 @@
     const pBadge = multi ? `השבוע · ${wl.length} שיעורים` : 'השבוע';
     const pPlay = multi ? `<span class="sc-play" aria-hidden="true">${icon('play')}</span>` : g ? playBtn(g.items[0].id, 'sc-play') : '';
     const pCard = `<a class="sc${g ? '' : ' is-soon'}" href="${multi ? pHref + '/week' : pHref}"><div class="sc-pic"><img src="${IMG(pArt, 640, 360)}" alt=""><span class="badge">${pBadge}</span>${g ? pPlay : '<span class="sc-soon">יעלה בקרוב</span>'}<span class="sc-t">${pName}</span></div><span class="sc-cap">${pSub}</span></a>`;
-    return `<section class="sys${HERO_PHOTO ? ' has-photo' : ''}">
-      ${HERO_PHOTO ? `<img class="sys-photo" src="${HERO_PHOTO}" alt="">` : `<div class="wall" aria-hidden="true"><div class="wall-in">${wall.slice(0, 48).map(v => `<img src="${IMG(v, 300, 300)}" alt="" loading="lazy">`).join('')}</div></div>`}
+    return `<section class="sys has-photo">
+      <img class="sys-photo" src="${HERO_PHOTO()}" alt="" fetchpriority="high">
       <div class="sys-in">
         <h1 class="sys-title">שיעורי הרב <span>ולדומירסקי</span></h1>
         <p class="sys-by">הרה״ג רבי יצחק ולדומירסקי שליט״א</p>
@@ -852,7 +862,7 @@
   function setPageBg(a, b) {
     const art = bgFor(a, b);
     document.documentElement.classList.toggle('has-blur-bg', !!art);
-    const url = art ? IMG(art, 900, 900) : (has(DAY_BG, bgKey) ? DAY_BG[bgKey] : null);
+    const url = art ? IMG(art, 480, 480) : (has(DAY_BG, bgKey) ? DAY_BG[bgKey] : null);
     if (!url || url === bgNow) return; bgNow = url;
     const layer = document.createElement('i');
     layer.style.backgroundImage = `url("${url}")`;
@@ -1012,7 +1022,7 @@
     setLoading(!!autoplay);
     setPlayIcons();
     if (autoplay) audio.play().catch(() => { if (loadSeq === seq) { setLoading(false); setPlayIcons(); } });
-    const art = IMG(artOf(it), 600, 600);
+    const art = IMG(artOf(it), 1800, 1800); // JPG: מסך הנעילה לא בכל מכשיר מציג WebP
     $('#barArt').innerHTML = `<span class="cover sm">${cover(it, 160)}</span>`;
     $('#barTitle').textContent = npTitle(it); $('#barSub').textContent = npSub(it);
     $('#npCover').innerHTML = cover(it, 900);
@@ -1040,7 +1050,7 @@
     $$('.ep').forEach(e => e.classList.toggle('is-now', e.dataset.play === it.id));
     if ('mediaSession' in navigator) {
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: $('#npTitle').textContent, artist: 'הרה״ג רבי יצחק ולדומירסקי', album: $('#npSub').textContent, artwork: [{ src: art, sizes: '600x600', type: 'image/jpeg' }] });
+        navigator.mediaSession.metadata = new MediaMetadata({ title: $('#npTitle').textContent, artist: 'הרה״ג רבי יצחק ולדומירסקי', album: $('#npSub').textContent, artwork: [{ src: art, sizes: '1000x1000', type: 'image/jpeg' }] });
         navigator.mediaSession.setActionHandler('seekbackward', () => skip(-15));
         navigator.mediaSession.setActionHandler('seekforward', () => skip(15));
       } catch {}
@@ -1896,6 +1906,7 @@
   function applyTheme() {
     const t = store.get('theme', null) || (mqDay.matches ? 'day' : 'night');
     document.documentElement.dataset.theme = t;
+    const photo = $('.sys-photo'); if (photo) photo.src = HERO_PHOTO();
     const b = $('#themeBtn'); b.setAttribute('aria-pressed', t === 'day'); b.querySelector('span').textContent = t === 'day' ? 'יום' : 'לילה';
     b.querySelector('use').setAttribute('href', t === 'day' ? '#i-sun' : '#i-moon');
     document.querySelector('meta[name=theme-color]').content = t === 'day' ? '#f4f1ea' : '#121110';
