@@ -11,18 +11,15 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root{ color-scheme: dark; --bg: oklch(0.135 0.006 60); --text: oklch(0.975 0.006 85); --text-2: oklch(0.83 0.012 80); --line: oklch(1 0 0 / 0.12); }
-  @media (prefers-color-scheme: light){ :root{ color-scheme: light; --bg: #f4f1ea; --text: oklch(0.22 0.01 60); --text-2: oklch(0.4 0.012 60); --line: oklch(0 0 0 / 0.14); } }
+  :root{ color-scheme: dark; --bg: oklch(0.135 0.006 60); --text: oklch(0.975 0.006 85); --text-2: oklch(0.83 0.012 80); }
+  @media (prefers-color-scheme: light){ :root{ color-scheme: light; --bg: #f4f1ea; --text: oklch(0.22 0.01 60); --text-2: oklch(0.4 0.012 60); } }
   *{ box-sizing: border-box; }
   body{ margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.7 "Rubik", system-ui, sans-serif; }
   main{ max-width: 680px; margin: 0 auto; padding: 20px max(18px, env(safe-area-inset-right)) 72px max(18px, env(safe-area-inset-left)); }
   .back{ display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; }
   h1{ margin: 12px 0 8px; font: 700 clamp(2rem, 6vw, 2.75rem)/1.15 "Frank Ruhl Libre", "Times New Roman", serif; }
-  h2{ margin: 0 0 6px; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; }
-  section{ margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
-  p{ margin: 0 0 10px; } p:last-child{ margin-bottom: 0; }
-  section p, section li{ color: var(--text-2); } b{ color: var(--text); font-weight: 600; }
-  ul{ margin: 0 0 10px; padding-inline-start: 20px; } li{ margin-bottom: 6px; }
+  p{ margin: 0 0 14px; color: var(--text-2); }
+  b{ color: var(--text); font-weight: 600; }
   a{ color: inherit; text-underline-offset: 3px; } a:focus-visible{ outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
   small{ display: block; margin-top: 28px; font-size: 0.9375rem; color: var(--text-2); }
 </style>
@@ -31,57 +28,11 @@
 <main>
   <a class="back" href="/">לאתר השיעורים</a>
   <h1>מדיניות פרטיות</h1>
-  <p>אפשר לשמוע את כל השיעורים באתר בלי להירשם ובלי למסור שום פרט. כאן מוסבר מה נשמר כשבוחרים לכתוב לנו או להיכנס עם חשבון, ומה נשמר בכל ביקור.</p>
-
-  <section id="google">
-    <h2>כניסה עם חשבון Google</h2>
-    <p>הכניסה היא רשות. כשנכנסים, אנחנו מקבלים מ-Google ושומרים <b>שם, כתובת מייל ומספר מזהה של החשבון</b>, וגם את מועד הכניסה. אנחנו לא מקבלים את הסיסמה, ואין לנו גישה למיילים, לאנשי הקשר, לקבצים או לכל דבר אחר בחשבון.</p>
-    <p>הפרטים משמשים רק כדי להציג לכם את הפניות שלכם ואת התשובות בכל מכשיר, וכדי למלא עבורכם את השם והמייל בטופס. אנחנו לא מוכרים אותם, לא מעבירים אותם לאחרים ולא משתמשים בהם לפרסום.</p>
-    <p><b>מחיקה:</b> בדף <a href="/#/contact">יצירת קשר</a> יש כפתור "מחיקת החשבון". הוא מוחק מהמערכת את השם, המייל והמזהה. פניות שכבר שלחתם נשארות אצל צוות האתר, ואפשר לבקש למחוק גם אותן.</p>
-  </section>
-
-  <section>
-    <h2>כשכותבים לנו</h2>
-    <p>בפנייה דרך "יצירת קשר" נשמרים מה שכתבתם, והשם, המייל או הטלפון אם השארתם. רק צוות האתר רואה אותם, והם משמשים כדי לטפל בפנייה ולחזור אליכם.</p>
-  </section>
-
-  <section>
-    <h2>תגובות על שיעורים</h2>
-    <p>התגובה והשם שבחרתם לכתוב מוצגים באתר לכולם. אפשר לבקש מאיתנו להסיר תגובה.</p>
-  </section>
-
-  <section>
-    <h2>השיעורים במייל</h2>
-    <p>מי שמצטרף לרשימה מוסר כתובת מייל, והיא משמשת רק לשליחת השיעורים. כדי לצאת מהרשימה מספיק להשיב לאחד המיילים ולבקש.</p>
-  </section>
-
-  <section>
-    <h2>סטטיסטיקות שימוש</h2>
-    <p>כדי לדעת אילו שיעורים נשמעים ומה צריך לשפר, נשמרים נתונים על הביקור: הדפים שנפתחו, השיעורים שהושמעו וכמה מהם נשמע, חיפושים באתר, סוג המכשיר והדפדפן, מאיפה הגעתם לאתר ומיקום כללי ברמת העיר.</p>
-    <p>הנתונים נשמרים לפי מספר אקראי שנוצר בדפדפן שלכם. הם לא מחוברים לשם, למייל או לחשבון, וכתובת ה-IP לא נשמרת בהם.</p>
-  </section>
-
-  <section>
-    <h2>מה נשמר רק אצלכם במכשיר</h2>
-    <p>המקום שבו עצרתם בשיעור, הרשימות שלכם, מצב יום או לילה והעדפות נוספות נשמרים בדפדפן שלכם. ניקוי נתוני האתר בדפדפן מוחק אותם.</p>
-  </section>
-
-  <section>
-    <h2>שירותים שהאתר נעזר בהם</h2>
-    <ul>
-      <li><b>Cloudflare</b>: אחסון השיעורים והמידע שמתואר כאן, והגנה על הטפסים מפני שליחה אוטומטית.</li>
-      <li><b>GitHub</b>: אירוח דפי האתר.</li>
-      <li><b>Google</b>: הכניסה עם חשבון, הגופנים ושליחת המיילים.</li>
-      <li><b>ספריא</b>: הטקסט של המשניות.</li>
-    </ul>
-    <p>כמו בכל אתר, השירותים האלה מקבלים את כתובת ה-IP של המכשיר כשהדפדפן פונה אליהם.</p>
-  </section>
-
-  <section>
-    <h2>עיון, תיקון ומחיקה</h2>
-    <p>אפשר לבקש לדעת מה שמור עליכם, לתקן או למחוק. כתבו לנו בדף <a href="/#/contact">יצירת קשר</a>. אחרי מחיקה, הפרטים עשויים להישאר זמן מה בגיבוי פרטי של האתר.</p>
-  </section>
-
+  <p>אפשר לשמוע את כל השיעורים בלי להירשם ובלי למסור פרטים.</p>
+  <p id="google"><b>כניסה עם Google</b> היא רשות. אנחנו שומרים רק את השם, המייל ומזהה החשבון, כדי להציג לכם את הפניות שלכם בכל מכשיר. אין לנו גישה לשום דבר אחר בחשבון. אפשר למחוק את החשבון בכל עת בדף <a href="/#/contact">יצירת קשר</a>.</p>
+  <p><b>פניות והרשמה למייל:</b> מה שכתבתם והפרטים שהשארתם משמשים רק כדי לחזור אליכם ולשלוח את השיעורים. תגובה על שיעור מוצגת באתר לכולם, עם השם שבחרתם.</p>
+  <p><b>סטטיסטיקה:</b> נשמרים נתוני שימוש, כמו שיעורים שנשמעו, חיפושים, סוג המכשיר והעיר, בלי שם ובלי כתובת IP.</p>
+  <p>המידע נשמר בשירותי Cloudflare ו-Google שמפעילים את האתר. אנחנו לא מוכרים אותו ולא מעבירים אותו לאחרים. לבקשת עיון או מחיקה כתבו לנו ב<a href="/#/contact">יצירת קשר</a>.</p>
   <small>עודכן: 17 בדצמבר 2026</small>
 </main>
 </body>

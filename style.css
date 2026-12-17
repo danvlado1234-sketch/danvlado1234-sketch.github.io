@@ -523,7 +523,7 @@ input[type=range]::-moz-range-thumb{ width: 13px; height: 13px; border: 0; borde
 
 .toast{ position: fixed; z-index: 80; left: 50%; bottom: 170px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 12px 20px; border-radius: 8px; background: var(--paper-50); color: var(--bg); font-weight: 500; transition: opacity .25s, transform .35s var(--ease); }
 .toast.is-on{ opacity: 1; transform: translate(-50%, 0); }
-.foot{ margin: 0; padding: 24px var(--gutter) 8px; }
+.foot{ margin: 0; padding: 0 var(--gutter); }
 
 /* כניסה — רגע אחד, מחובר לניווט */
 .view-in{ animation: viewIn .5s var(--ease) both; }
@@ -1902,5 +1902,5 @@ body.has-bar .inv{ bottom: calc(var(--bar-h) + 24px); }
 .ct-u.is-in{ padding: 0 2px; background: none; }
 .ct-t[hidden]{ display: none; } .ct-my > .yt-btn{ justify-self: start; }
 .ct-g{ min-height: 40px; color-scheme: light; }
-.foot a{ display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9375rem; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; } .foot a:hover{ color: var(--text); }
+.foot a{ display: inline-flex; align-items: center; min-height: 44px; font-size: 0.8125rem; color: var(--text-3); } .foot a:hover{ color: var(--text); }
 .ct-ua{ display: flex; gap: 4px; } .ct-ua button{ min-height: 44px; padding: 0 12px; border-radius: 22px; font-size: 0.9375rem; color: var(--text-2); } .ct-ua button:hover{ color: var(--text); background: var(--soft); }
