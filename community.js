@@ -250,7 +250,7 @@
 
   // לכל בקשה יש מגבלת זמן: שרת או סינון שלא עונים נגמרים בהודעה ובאפשרות לנסות שוב, לא ב"טוען" אינסופי.
   // err.status חסר = לא הגיעה תשובה. שליחה חוזרת בטוחה, כי מפתח השליחה (Idempotency-Key) נשמר.
-  const READ_POSTS = ['/v1/lessons/resolve', '/v1/comment-counts/by-media', '/v1/tickets/lookup'];
+  const READ_POSTS = ['/v1/lessons/resolve', '/v1/comment-counts/by-media', '/v1/tickets/lookup', '/v1/account/tickets'];
   async function apiFetch(path, { method = 'GET', body, headers = {}, keepalive = false, timeout = method === 'GET' || READ_POSTS.includes(path) ? 12000 : 20000 } = {}) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
@@ -879,6 +879,97 @@
     ]);
   }
 
+  // ---- חשבון (רשות): כניסה עם Google, כדי ש"הפניות שלי" יופיע בכל מכשיר. נשמרים כאן מפתח כניסה, שם ומייל ----
+  const ACCOUNT_KEY = 'shiurim.account';
+  let account = null;
+  try { account = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null'); } catch {}
+  if (typeof account?.token !== 'string') account = null;
+
+  function setAccount(next) {
+    account = next;
+    try { if (next) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(next)); else localStorage.removeItem(ACCOUNT_KEY); } catch {}
+  }
+
+  async function accountFetch(path, opts = {}) {
+    try {
+      return await apiFetch(path, { ...opts, headers: { ...opts.headers, Authorization: `Bearer ${account.token}` } });
+    } catch (err) {
+      if (err.status === 401) setAccount(null); // פג, או שהחשבון נמחק במכשיר אחר
+      throw err;
+    }
+  }
+
+  let googleScript = null;
+  function loadGoogle() {
+    if (window.google?.accounts?.id) return Promise.resolve();
+    googleScript ||= new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.src = 'https://accounts.google.com/gsi/client';
+      tag.async = true;
+      tag.onload = resolve;
+      tag.onerror = () => { googleScript = null; tag.remove(); reject(new Error('google')); };
+      document.head.append(tag);
+    });
+    return googleScript;
+  }
+
+  // מחוברים: שם ויציאה. לא מחוברים: כפתור של Google. אם Google חסומה או לא הוגדרה, השורה פשוט לא מופיעה.
+  async function renderAccount(box, changed) {
+    const say2 = (text) => { const p = $('.yt-err', box); if (p) say(p, text); };
+    box.classList.toggle('is-in', Boolean(account));
+    if (account) {
+      box.hidden = false;
+      box.innerHTML = `<p>מחוברים בתור <b>${esc(account.name || account.email)}</b>${account.name ? `<small dir="ltr">${esc(account.email)}</small>` : ''}</p>
+        <div class="ct-ua"><button type="button" data-out>יציאה</button><button type="button" data-del>מחיקת החשבון</button></div><p class="yt-err" role="alert" hidden></p>`;
+      $('[data-out]', box).addEventListener('click', () => {
+        apiFetch('/v1/account/session', { method: 'DELETE', headers: { Authorization: `Bearer ${account.token}` } }).catch(() => {});
+        window.google?.accounts?.id?.disableAutoSelect?.();
+        setAccount(null);
+        changed();
+      });
+      $('[data-del]', box).addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'בטוח? למחוק'; say2('השם והמייל יימחקו. פניות שכבר נשלחו יישארו אצל צוות האתר, ולא יופיעו כאן יותר.'); return; }
+        btn.disabled = true;
+        try {
+          await accountFetch('/v1/account', { method: 'DELETE' });
+          setAccount(null);
+          changed();
+          app?.toast?.('החשבון נמחק');
+        } catch (err) {
+          if (!account) { changed(); return; }
+          btn.disabled = false;
+          say2(err.message);
+        }
+      });
+      return;
+    }
+    box.hidden = true;
+    box.replaceChildren();
+    if (location.pathname.startsWith('/manage')) return;
+    const id = (await ensureConfig())?.google_client_id;
+    if (!id || account || !box.isConnected) return;
+    try { await loadGoogle(); } catch { return; }
+    if (account || !box.isConnected) return;
+    box.innerHTML = '<p>רוצים לראות את התשובות בכל מכשיר? אפשר להיכנס עם Google. לא חובה.</p><div class="ct-g"></div><p class="yt-err" role="alert" hidden></p>';
+    window.google.accounts.id.initialize({
+      client_id: id, ux_mode: 'popup', auto_select: false,
+      callback: async ({ credential }) => {
+        say2('');
+        try {
+          const res = await apiFetch('/v1/account/session', { method: 'POST', body: { credential, references: loadMyTickets().map((t) => t.reference) } });
+          setAccount({ token: res.token, name: res.account.name, email: res.account.email });
+          saveMyTickets([]); // מעכשיו הן בחשבון
+          changed();
+        } catch (err) {
+          say2(err.message);
+        }
+      },
+    });
+    window.google.accounts.id.renderButton($('.ct-g', box), { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'he' });
+    box.hidden = false;
+  }
+
   function setReplyBadge(n) {
     contactReplyBadge.textContent = String(n);
     contactReplyBadge.hidden = n <= 0;
@@ -892,6 +983,10 @@
 
   // בעליית האתר: רק מי ששלח פנייה מהמכשיר הזה בודק אם ענו לו
   async function checkMyReplies() {
+    if (account) {
+      try { setReplyBadge((await accountFetch('/v1/account/tickets', { method: 'POST', body: {} })).items.filter((x) => x.unseen).length); } catch {}
+      return;
+    }
     const mine = loadMyTickets();
     if (!mine.length) return;
     try {
@@ -907,22 +1002,42 @@
     box.hidden = !items.length;
     const mine = new Map(loadMyTickets().map((t) => [t.reference, t.text]));
     box.replaceChildren(el('<h2>הפניות שלי</h2>'), ...[...items].sort((a, b) => Boolean(b.reply_body) - Boolean(a.reply_body)).map((item) => {
-      const wrote = mine.get(item.reference) || `${(TOPICS[item.topic || item.category] || TOPICS.question)[2]}`;
+      const wrote = item.body || mine.get(item.reference) || `${(TOPICS[item.topic || item.category] || TOPICS.question)[2]}`;
       const card = el(`<article class="ct-t${item.reply_body ? ' is-answered' : ''}" data-reference="${esc(item.reference)}">
         <header><b>כתבתם</b><small>${esc(ago(item.created_at))}</small>
-        <button type="button" class="yt-x" aria-label="הסרת הפנייה מהמכשיר הזה" title="הסרה מהמכשיר הזה">${ic('x')}</button></header>
+        ${item.body ? '' : `<button type="button" class="yt-x" aria-label="הסרת הפנייה מהמכשיר הזה" title="הסרה מהמכשיר הזה">${ic('x')}</button>`}</header>
         <p dir="auto">${esc(wrote)}</p>
         ${item.reply_body ? `<div class="ct-r"><header><b>התשובה</b><small>${esc(ago(item.replied_at))}</small></header><p dir="auto">${esc(item.reply_body)}</p></div>` : '<p class="ct-w">עוד לא נכתבה תשובה.</p>'}</article>`);
-      $('.yt-x', card).addEventListener('click', () => {
+      $('.yt-x', card)?.addEventListener('click', () => {
         saveMyTickets(loadMyTickets().filter((t) => t.reference !== item.reference));
         card.remove();
         box.hidden = !$('.ct-t', box);
       });
       return card;
     }));
+    const old = $$('.ct-t', box).slice(3); // הטופס נשאר קרוב: רק שלוש מוצגות
+    if (old.length) {
+      for (const card of old) card.hidden = true;
+      const more = el(`<button type="button" class="yt-btn is-quiet">עוד ${old.length === 1 ? 'פנייה אחת' : `${old.length} פניות`}</button>`);
+      more.addEventListener('click', () => {
+        for (const card of old) card.hidden = false;
+        more.remove();
+        old[0].scrollIntoView({ block: 'nearest' });
+      });
+      box.append(more);
+    }
   }
 
   async function showMyTickets(box) {
+    if (account) {
+      try {
+        renderMyTickets(box, (await accountFetch('/v1/account/tickets', { method: 'POST', body: { seen: true } })).items);
+        setReplyBadge(0);
+      } catch {
+        // בלי רשת: ננסה שוב בפתיחה הבאה
+      }
+      return;
+    }
     const mine = loadMyTickets();
     if (!mine.length) { renderMyTickets(box, []); return; }
     try {
@@ -938,7 +1053,7 @@
 
   function mountContact(host) {
     const page = el(`<div class="ct"><h1 class="page-title">יצירת קשר</h1>
-      <section class="ct-p"><div class="ct-my" aria-live="polite" hidden></div><div class="ct-sent" role="status" hidden></div>
+      <section class="ct-p"><div class="ct-my" aria-live="polite" hidden></div><div class="ct-sent" role="status" hidden></div><div class="ct-u" hidden></div>
         <p>כתבו לנו, והתשובה תופיע כאן בדף, תחת "הפניות שלי". רק צוות האתר רואה את זה.</p>
         <form class="ct-f" novalidate><div class="ct-k" role="group" aria-label="על מה">${Object.entries(TOPICS).map(([k, [name]]) => `<button type="button" class="chip" data-topic="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
           <textarea rows="4" maxlength="5000" dir="auto" aria-label="ההודעה שלכם"></textarea>
@@ -952,6 +1067,24 @@
     const my = $('.ct-my', page), sent = $('.ct-sent', page), form = $('.ct-f', page);
     const text = $('textarea', form), who = $('[name=who]', form), back = $('[name=back]', form), no = $('[name=no]', form), send = $('.is-main', form), error = $('.yt-err', form);
 
+    const user = $('.ct-u', page);
+    const fill = () => {
+      if (!account) return;
+      if (!who.value) who.value = account.name || '';
+      if (!back.value) back.value = account.email;
+      Object.assign(ticketDraft, { name: who.value, contact: back.value });
+    };
+    const switched = () => {
+      if (!account) { // יציאה: לא משאירים את הפרטים בטופס
+        who.value = back.value = '';
+        Object.assign(ticketDraft, { name: '', contact: '' });
+        setReplyBadge(0);
+      }
+      fill();
+      ticketKey = newUuid();
+      showMyTickets(my);
+      renderAccount(user, switched);
+    };
     const show = () => {
       back.disabled = no.checked;
       text.placeholder = TOPICS[ticketDraft.topic]?.[1] || 'מה תרצו לכתוב?';
@@ -967,6 +1100,7 @@
     who.value = ticketDraft.name || authorName();
     back.value = ticketDraft.contact;
     no.checked = ticketDraft.noReply;
+    fill();
     show();
     form.addEventListener('input', changed);
     form.addEventListener('focusin', preloadTurnstile, { once: true });
@@ -986,16 +1120,17 @@
       send.textContent = 'שולח';
       for (const field of [text, who, back]) field.readOnly = true;
       try {
-        const res = await apiFetch('/v1/tickets', {
+        const token = await makeChallengeToken('ticket_create', form), signed = Boolean(account);
+        const res = await (signed ? accountFetch : apiFetch)('/v1/tickets', {
           method: 'POST',
           headers: { 'Idempotency-Key': ticketKey },
           body: {
             category, ...(topic === 'question' && { topic }), body, sender_name: who.value.trim() || null, contact: contact || null, no_reply: no.checked,
             site_reply: !no.checked && saveMyTickets(loadMyTickets()), // האם הדפדפן מצליח לזכור את הפנייה
-            challenge_token: await makeChallengeToken('ticket_create', form),
+            challenge_token: token,
           },
         });
-        if (!no.checked) rememberTicket({ reference: res?.reference, category, created_at: res?.created_at, text: body.slice(0, 500) });
+        if (!no.checked && !signed) rememberTicket({ reference: res?.reference, category, created_at: res?.created_at, text: body.slice(0, 500) });
         Object.assign(ticketDraft, { topic: '', body: '' });
         ticketKey = newUuid();
         text.value = '';
@@ -1007,6 +1142,7 @@
         else app?.toast?.('הפנייה התקבלה');
         refreshAdminBadge();
       } catch (err) {
+        if (err.status === 401 && !account) renderAccount(user, switched);
         if (form.isConnected) say(error, withSaved(err)); else app?.toast?.('הפנייה לא נשלחה. הטקסט שמור בדף יצירת קשר.');
       } finally {
         send.disabled = false;
@@ -1035,7 +1171,7 @@
     });
 
     host.replaceWith(page);
-    showMyTickets(my);
+    showMyTickets(my).then(() => renderAccount(user, switched)); // אחרי הפניות: אולי הכניסה פגה
     if (wantMail) setTimeout(focusMail, 60);
   }
 
@@ -1393,6 +1529,7 @@
 
   // התשובה נשמרת באתר, והפונה רואה אותה תחת "הפניות שלי" במכשיר שממנו כתב. מייל, וואטסאפ וחיוג הם קישורים שדניאל פותח בעצמו.
   function ticketNote(x) {
+    if (x.account_id && !x.reply_seen_at) return x.reply_body ? ['clock', 'התשובה מחכה בחשבון שלהם באתר. עוד לא ראו אותה.'] : ['info', 'התשובה תופיע בחשבון שלהם באתר, בכל מכשיר.'];
     if (x.reply_body && x.reply_seen_at) return ['check', 'ראו את התשובה באתר.'];
     if (x.site_reply) return x.reply_body ? ['clock', 'התשובה מחכה באתר, תחת "הפניות שלי". עוד לא ראו אותה.'] : ['info', 'התשובה תופיע אצלם באתר, תחת "הפניות שלי".'];
     if (x.no_reply) return ['info', 'כתבו שלא צריך לחזור אליהם.'];
@@ -1465,6 +1602,7 @@
     if (isReported(x)) list.append(adminNote('flag', `${Number(x.open_reports_count) > 1 ? `${x.open_reports_count} מאזינים דיווחו` : 'מאזין דיווח'}: ${x.report_reasons || 'בלי פירוט'}. התגובה עדיין מוצגת באתר.`, true));
     if (x.kind === 'c' && x.parent_id && !adminCanReply(x) && adminGroup(x) !== 'hidden') list.append(adminNote('info', 'התגובה הראשית בשיחה הזו מוסתרת, ולכן אי אפשר לענות כאן.'));
     if (contact) list.append(adminNote(contactChannel(contact)?.kind === 'mail' ? 'mail' : 'message', h('span', null, x.kind === 't' ? 'הפרטים: ' : 'פרטי קשר שהושארו: ', h('bdi', null, contact))));
+    if (x.account_email && !String(contact || '').toLowerCase().includes(x.account_email)) list.append(adminNote('mail', h('span', null, 'נכנסו עם Google: ', h('bdi', null, x.account_email))));
     if (x.kind === 't') list.append(adminNote(...ticketNote(x)));
 
     const foot = h('footer', { class: 'adm-comp' });
