@@ -18,22 +18,6 @@
 
   let app = null;
   const lessonIdCache = new Map(); // mediaPath -> lesson_id
-  const commentDrafts = new Map(); // mediaPath -> { body, replyToId, replyToName }
-
-  // מצב חלונית תגובות לשיעור
-  let currentMediaPath = null;
-  let currentLessonId = null;
-  let currentReplyTo = null; // { id, name }
-  let activeRequestSeq = 0;
-  let commentsReturnFocus = null;
-  let commentsShown = 0;
-  let commentIdempotencyKey = null;
-
-  // מצב חלונית יצירת קשר (פניות פרטיות)
-  let contactKind = null; // 'bug' | 'improvement' | 'whatsapp'
-  let contactReturnFocus = null;
-  let ticketIdempotencyKey = null;
-  let ticketKeyKind = null;
 
   // מצב מסך ניהול
   let adminReturnFocus = null;
@@ -106,7 +90,6 @@
     await ensureConfig();
     if (!productionConfig?.turnstile_sitekey) throw new Error('אימות הטופס אינו זמין כרגע. הטקסט נשמר.');
     await loadTurnstileScript();
-    const target = container || (action === 'ticket_create' ? $('#feedbackForm') : $('#commentsForm'));
     const holder = document.createElement('div');
     holder.className = 'community-challenge';
     const note = document.createElement('p');
@@ -116,9 +99,9 @@
     const slot = document.createElement('div');
     holder.appendChild(note);
     holder.appendChild(slot);
-    const anchor = target.querySelector('.comments-form-acts, .cmt-inline-edit-acts, .feedback-submit-btn');
+    const anchor = container.querySelector('.yt-row, .ct-a');
     if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(holder, anchor);
-    else target.appendChild(holder);
+    else container.appendChild(holder);
     return new Promise((resolve, reject) => {
       let widget, finished = false;
       const finish = (error, token) => {
@@ -378,13 +361,8 @@
 
   async function syncVisibleCommentBadges() {
     if (!app) return;
-    const badgeEls = $$('[data-cmt-badge]');
-    const mediaPaths = new Set();
-    const nowId = app.getNowId?.();
-    if (nowId) mediaPaths.add(nowId);
-    for (const el of badgeEls) {
-      if (el.dataset.cmtBadge) mediaPaths.add(el.dataset.cmtBadge);
-    }
+    showCounts(); // מה שכבר ידוע, עד שהשרת עונה
+    const mediaPaths = new Set([app.getNowId?.(), ...$$('[data-cmt-badge]').map((b) => b.dataset.cmtBadge), ...$$('[data-cnt]').map((b) => b.dataset.cnt)].filter(Boolean));
     if (!mediaPaths.size) return;
 
     const itemsPayload = [];
@@ -397,28 +375,14 @@
 
     try {
       // השרת מקבל עד 60 שיעורים בבקשה
-      const counts = {};
       for (let i = 0; i < itemsPayload.length; i += 60) {
         const res = await apiFetch('/v1/comment-counts/by-media', {
           method: 'POST',
           body: { items: itemsPayload.slice(i, i + 60) },
         });
-        Object.assign(counts, res?.counts);
+        for (const [id, n] of Object.entries(res?.counts || {})) counts.set(id, Number(n) || 0);
       }
-      for (const el of badgeEls) {
-        const cnt = Number(counts[el.dataset.cmtBadge] || 0);
-        el.textContent = String(cnt);
-        el.hidden = cnt <= 0;
-        const btn = el.closest('.ep-cmt');
-        if (btn) btn.classList.toggle('has-comments', cnt > 0);
-      }
-      if (nowId) {
-        const nowCnt = Number(counts[nowId] || 0);
-        for (const el of $$('[data-now-cmt-badge]')) {
-          el.textContent = String(nowCnt);
-          el.hidden = nowCnt <= 0;
-        }
-      }
+      showCounts();
     } catch {
       // כשל ברשת לא מפריע להאזנה
     }
@@ -447,881 +411,457 @@
     throw new Error('לא ניתן לזהות את השיעור');
   }
 
-  // ---------- 2. חלונית תגובות ציבוריות לשיעור (W5) ----------
+  // ---------- 2. תגובות על שיעור, בדף השיעור (17.12.2026, מ-239) ----------
+  // שרשור לכל שיעור נשמר בזיכרון, כך שחזרה לדף מציגה אותו מיד ומרעננת ברקע. טיוטה נשמרת כל עוד האתר פתוח.
 
-  const commentsLayer = $('#commentsLayer');
-  const commentsTitle = $('#commentsTitle');
-  const commentsKicker = $('#commentsKicker');
-  const commentsCountLabel = $('#commentsCountLabel');
-  const commentsWriteToggle = $('#commentsWriteToggle');
-  const commentsForm = $('#commentsForm');
-  const commentsReplyBanner = $('#commentsReplyBanner');
-  const commentsReplyTarget = $('#commentsReplyTarget');
-  const commentAuthor = $('#commentAuthor');
-  const commentContact = $('#commentContact');
-  const commentBody = $('#commentBody');
-  const commentError = $('#commentError');
-  const commentSubmitBtn = $('#commentSubmitBtn');
-  const commentsNotice = $('#commentsNotice');
-  const commentsList = $('#commentsList');
-  const commentsScroll = $('#commentsScroll');
+  const { esc, el, ic } = window.ShiurimLesson;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const threads = new Map();   // mediaPath -> { lessonId, items, next, seq, error, more, paged }
+  const counts = new Map();    // mediaPath -> מספר התגובות שבאתר
+  const drafts = new Map();    // mediaPath, או mediaPath>תגובה -> טקסט שעוד לא נשלח
+  const unfolded = new Set();
+  const teamName = () => OFFICIAL_NAME[getCurrentRole()] || ''; // השרת קובע את השם; כאן רק מציגים אותו
 
-  function saveCurrentCommentDraft() {
-    if (!currentMediaPath) return;
-    const text = commentBody.value;
-    if (text.trim()) {
-      commentDrafts.set(currentMediaPath, {
-        body: text,
-        replyTo: currentReplyTo,
-      });
-    } else {
-      commentDrafts.delete(currentMediaPath);
+  const kept = {
+    get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
+    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} },
+  };
+  const authorName = () => { try { return (localStorage.getItem('shiurim.commentAuthor') || '').trim(); } catch { return ''; } };
+  const saveAuthor = (name) => { try { localStorage.setItem('shiurim.commentAuthor', name); } catch {} };
+
+  // מה שנשלח ומחכה לאישור מוצג לכותב בלבד, מהמכשיר שלו, עד שהוא מופיע באתר (ולכל היותר שבועיים)
+  const MINE_KEY = 'shiurim.myComments';
+  function myPending() {
+    const list = kept.get(MINE_KEY, []);
+    return Array.isArray(list) ? list.filter((c) => c && Date.now() - Date.parse(c.created_at) < 14 * 864e5) : [];
+  }
+
+  const count = (id) => counts.get(id) || 0;
+  const label = (id) => (count(id) === 0 ? 'תגובות' : count(id) === 1 ? 'תגובה אחת' : `${count(id)} תגובות`);
+
+  function showCounts() {
+    const set = (badge, n) => { badge.textContent = String(n); badge.hidden = n <= 0; };
+    for (const badge of $$('[data-cmt-badge]')) {
+      set(badge, count(badge.dataset.cmtBadge));
+      badge.closest('.ep-cmt')?.classList.toggle('has-comments', count(badge.dataset.cmtBadge) > 0);
     }
+    const nowId = app?.getNowId?.();
+    for (const badge of $$('[data-now-cmt-badge]')) set(badge, nowId ? count(nowId) : 0);
+    for (const text of $$('[data-cnt]')) text.textContent = label(text.dataset.cnt);
   }
 
-  function attachAutoGrow(textarea, minPx = 92, maxPx = 260) {
-    if (!textarea) return;
-    const resize = () => {
-      textarea.style.height = 'auto';
-      const next = Math.min(Math.max(textarea.scrollHeight, minPx), maxPx);
-      textarea.style.height = `${next}px`;
-    };
-    textarea.addEventListener('input', resize);
+  function ago(iso) {
+    const t = Date.parse(iso), m = (Date.now() - t) / 6e4;
+    if (Number.isNaN(t)) return '';
+    if (m < 1.5) return 'עכשיו';
+    if (m < 50) return `לפני ${Math.round(m)} דקות`;
+    if (m < 90) return 'לפני שעה';
+    if (m < 150) return 'לפני שעתיים';
+    if (m < 1440) return `לפני ${Math.round(m / 60)} שעות`;
+    const days = Math.floor(m / 1440);
+    if (days === 1) return 'אתמול';
+    if (days === 2) return 'לפני יומיים';
+    if (days < 7) return `לפני ${days} ימים`;
+    if (days < 14) return 'לפני שבוע';
+    if (days < 21) return 'לפני שבועיים';
+    const d = new Date(t);
+    return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
   }
 
-  attachAutoGrow(commentBody, 96, 260);
+  // ---- תצוגה ----
 
-  // לרב ולמנהל השרת קובע את השם; ממלאים אותו כדי שהטופס לא ידרוש שם מיותר
-  function fillOfficialName() {
-    const role = getCurrentRole();
-    if (role === 'rabbi') commentAuthor.value = 'הרב ולדומירסקי';
-    else if (role === 'admin') commentAuthor.value = 'דניאל (צוות האתר)';
-    return role !== 'guest';
+  const HUES = [28, 62, 145, 195, 250, 310];
+  function face(name, big) {
+    const size = big ? ' is-big' : '', clean = String(name || '').trim();
+    if (!clean) return `<span class="yt-av is-none${size}" aria-hidden="true">${ic('me')}</span>`;
+    const hue = HUES[[...clean].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % HUES.length];
+    return `<span class="yt-av${size}" style="--h:${hue}" aria-hidden="true">${esc([...clean][0])}</span>`;
   }
 
-  function setReplyTarget(replyObj) {
-    currentReplyTo = replyObj || null;
-    commentIdempotencyKey = newUuid();
-    if (currentReplyTo) {
-      preloadTurnstile();
-      commentsReplyBanner.hidden = false;
-      commentsReplyTarget.textContent = `מענה לתגובה של ${currentReplyTo.name}`;
-      commentsForm.hidden = false;
-      fillOfficialName();
-      setTimeout(() => {
-        commentsForm.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-        commentBody.focus();
-      }, 40);
-    } else {
-      commentsReplyBanner.hidden = true;
-      commentsReplyTarget.textContent = '';
-    }
+  // התגובות שבאתר, ועליהן מה שהכותב שלח מהמכשיר הזה ועוד מחכה
+  function viewOf(id) {
+    const items = (threads.get(id)?.items || []).map((c) => ({ ...c, replies: [...(c.replies || [])] }));
+    const mine = myPending().filter((c) => c.media === id).map((c) => ({ ...c, mine: true, replies: [] }));
+    for (const c of mine) if (c.parent_id) items.find((x) => x.id === c.parent_id)?.replies.push(c);
+    items.splice(items[0]?.pinned ? 1 : 0, 0, ...mine.filter((c) => !c.parent_id));
+    return items;
   }
 
-  function makeSvgIcon(id) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'i');
-    svg.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', `#i-${id}`);
-    svg.appendChild(use);
-    return svg;
+  function commentHtml(c, rootId, sub) {
+    const team = c.author_role === 'rabbi' || c.author_role === 'admin';
+    const liked = kept.get('shiurim.liked', []).includes(c.id), likes = Number(c.likes) || 0;
+    const soft = (attr, text) => `<button type="button" class="is-soft" ${attr}="${esc(c.id)}">${text}</button>`;
+    const acts = c.mine ? '<p class="yt-own">מוצג רק לכם עד לאישור קצר.</p>' : `<div class="yt-acts">
+        ${c.likes === undefined ? '' : `<button type="button" data-like="${esc(c.id)}" aria-pressed="${liked}" aria-label="יישר כוח${likes ? `, ${likes}` : ''}">${ic('like')}<span>${likes || ''}</span></button>`}
+        <button type="button" data-re="${esc(rootId)}" data-to="${esc(c.display_name)}">להשיב</button>
+        ${!sub && c.pinned !== undefined && getCurrentRole() === 'admin' ? soft('data-pin', c.pinned ? 'ביטול הנעיצה' : 'נעיצה') : ''}
+        ${c.can_edit ? soft('data-edit', 'עריכה') : soft('data-report', 'דיווח')}</div>`;
+    return `<div class="yt-c" data-c="${esc(c.id)}">${face(c.display_name, !sub)}<div class="yt-b">
+      ${c.pinned ? `<p class="yt-pin">${ic('pin')}נעוץ על ידי צוות האתר</p>` : ''}
+      <p class="yt-who">${team ? `<b class="yt-chan">${esc(c.display_name)}${ic('check')}</b>` : `<b dir="auto">${esc(c.display_name)}</b>`}<time datetime="${esc(c.created_at)}" title="${esc(formatDateHe(c.created_at))}">${ago(c.created_at)}</time></p>
+      <p class="yt-t" dir="auto">${esc(c.body)}</p>${acts}</div></div>`;
   }
 
-  function getInitialMonogram(name, role) {
-    if (role === 'rabbi') return 'הרב';
-    if (role === 'admin') return 'צ';
-    const clean = String(name || '').trim();
-    return clean ? clean[0] : 'מ';
+  // תשובת הרב והצוות, ומה שכתבתם עכשיו, גלויים תמיד; שאר התשובות נפתחות בלחיצה
+  function threadHtml(c) {
+    const open = unfolded.has(c.id), n = c.replies.length;
+    const shown = c.replies.filter((x) => open || x.mine || x.author_role === 'rabbi' || x.author_role === 'admin'), rest = n - shown.length;
+    const text = open ? 'הסתרת התשובות' : shown.length ? (rest === 1 ? 'עוד תשובה אחת' : `עוד ${rest} תשובות`) : n === 1 ? 'תשובה אחת' : `${n} תשובות`;
+    const toggle = rest || (open && n) ? `<button type="button" class="yt-un" data-un="${esc(c.id)}" aria-expanded="${open}">${ic('down')}${text}</button>` : '';
+    const after = shown.length && !open;
+    return `<article class="yt-th" data-th="${esc(c.id)}">${commentHtml(c, c.id)}<div class="yt-rs">${after ? '' : toggle}${shown.map((x) => commentHtml(x, c.id, true)).join('')}${after ? toggle : ''}</div><div class="yt-slot"></div></article>`;
   }
 
-  function createCommentCardDom(item, isReply = false) {
-    const isOfficial = item.author_role === 'rabbi' || item.author_role === 'admin';
-    const card = document.createElement('article');
-    card.className = [
-      'cmt-card',
-      isReply ? 'cmt-reply' : '',
-      isOfficial ? `is-official-card is-role-${item.author_role}` : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-    card.dataset.commentId = item.id;
-
-    const head = document.createElement('header');
-    head.className = 'cmt-card-head';
-
-    const authorWrap = document.createElement('div');
-    authorWrap.className = 'cmt-author-wrap';
-
-    const avatar = document.createElement('span');
-    avatar.className = `cmt-avatar${isOfficial ? ' is-official' : ''}`;
-    avatar.setAttribute('aria-hidden', 'true');
-    avatar.textContent = getInitialMonogram(item.display_name, item.author_role);
-    authorWrap.appendChild(avatar);
-
-    const authorMeta = document.createElement('div');
-    authorMeta.className = 'cmt-author-meta';
-
-    const nameRow = document.createElement('div');
-    nameRow.className = 'cmt-name-row';
-
-    const nameEl = document.createElement('strong');
-    nameEl.className = 'cmt-author';
-    nameEl.dir = 'auto';
-    nameEl.textContent = item.display_name;
-    nameRow.appendChild(nameEl);
-
-    if (isOfficial) {
-      const badge = document.createElement('span');
-      badge.className = `cmt-role-badge role-${item.author_role}`;
-      badge.textContent = item.author_role === 'rabbi' ? 'תשובת הרב' : 'צוות האתר';
-      nameRow.appendChild(badge);
-    }
-
-    const timeEl = document.createElement('time');
-    timeEl.className = 'cmt-time';
-    timeEl.dateTime = item.created_at || '';
-    timeEl.textContent = formatDateHe(item.created_at);
-
-    authorMeta.appendChild(nameRow);
-    authorMeta.appendChild(timeEl);
-    authorWrap.appendChild(authorMeta);
-    head.appendChild(authorWrap);
-    card.appendChild(head);
-
-    const bodyEl = document.createElement('p');
-    bodyEl.className = 'cmt-body';
-    bodyEl.dir = 'auto';
-    bodyEl.textContent = item.body;
-    card.appendChild(bodyEl);
-
-    const foot = document.createElement('footer');
-    foot.className = 'cmt-foot';
-
-    if (!isReply) {
-      const replyBtn = document.createElement('button');
-      replyBtn.type = 'button';
-      replyBtn.className = 'cmt-act-btn';
-      replyBtn.appendChild(makeSvgIcon('reply'));
-      const replySpan = document.createElement('span');
-      replySpan.textContent = 'מענה';
-      replyBtn.appendChild(replySpan);
-      replyBtn.addEventListener('click', () => {
-        setReplyTarget({ id: item.id, name: item.display_name });
-      });
-      foot.appendChild(replyBtn);
-    }
-
-    const reportBtn = document.createElement('button');
-    reportBtn.type = 'button';
-    reportBtn.className = 'cmt-act-btn cmt-report-btn';
-    reportBtn.appendChild(makeSvgIcon('flag'));
-    const reportSpan = document.createElement('span');
-    reportSpan.textContent = 'דיווח';
-    reportBtn.appendChild(reportSpan);
-    foot.appendChild(reportBtn);
-
-    const reportBox = document.createElement('div');
-    reportBox.className = 'cmt-report-box';
-    reportBox.hidden = true;
-
-    const reportTitle = document.createElement('div');
-    reportTitle.className = 'cmt-report-title';
-    reportTitle.textContent = 'סיבת הדיווח למנהל האתר:';
-    reportBox.appendChild(reportTitle);
-
-    const reasonsRow = document.createElement('div');
-    reasonsRow.className = 'cmt-report-reasons';
-    const reportInput = document.createElement('input');
-    reportInput.type = 'text';
-    reportInput.maxLength = 300;
-    reportInput.dir = 'auto';
-    reportInput.className = 'cmt-report-input';
-    reportInput.placeholder = 'בחרו סיבה למעלה או פרטו בקצרה…';
-
-    for (const preset of ['תוכן לא מתאים', 'טעות בתוכן', 'ספאם / פרסומת']) {
-      const rChip = document.createElement('button');
-      rChip.type = 'button';
-      rChip.className = 'cmt-reason-chip';
-      rChip.textContent = preset;
-      rChip.addEventListener('click', () => {
-        $$('.cmt-reason-chip', reasonsRow).forEach((c) => c.classList.toggle('is-on', c === rChip));
-        reportInput.value = preset;
-      });
-      reasonsRow.appendChild(rChip);
-    }
-    reportBox.appendChild(reasonsRow);
-    reportBox.appendChild(reportInput);
-
-    const reportActs = document.createElement('div');
-    reportActs.className = 'cmt-inline-edit-acts';
-
-    const reportCancelBtn = document.createElement('button');
-    reportCancelBtn.type = 'button';
-    reportCancelBtn.className = 'btn btn-ghost btn-sm';
-    reportCancelBtn.textContent = 'ביטול';
-    reportCancelBtn.addEventListener('click', () => {
-      reportBox.hidden = true;
+  const drawn = new WeakMap();
+  // מציירים מחדש רק שרשור שהשתנה, ותשובה שנכתבת בתוכו עוברת איתו
+  function draw(id) {
+    const box = $$('.yt').find((v) => v.dataset.for === id);
+    if (!box) return;
+    const list = $('.yt-l', box), state = threads.get(id) || {}, items = viewOf(id);
+    const old = new Map($$('.yt-th', list).map((node) => [node.dataset.th, node]));
+    const nodes = items.map((c) => {
+      const html = threadHtml(c), was = old.get(c.id);
+      if (was && drawn.get(was) === html) return was;
+      const node = el(html);
+      drawn.set(node, html);
+      const writing = was && $('.yt-slot', was).firstElementChild;
+      if (writing) $('.yt-slot', node).append(writing);
+      return node;
     });
-
-    const reportSendBtn = document.createElement('button');
-    reportSendBtn.type = 'button';
-    reportSendBtn.className = 'btn btn-sm feedback-submit-btn';
-    reportSendBtn.textContent = 'שליחת דיווח';
-    reportSendBtn.addEventListener('click', async () => {
-      const reasonText = reportInput.value.trim() || 'תוכן לא מתאים';
-      reportSendBtn.disabled = true;
-      try {
-        await apiFetch(`/v1/comments/${encodeURIComponent(item.id)}/reports`, {
-          method: 'POST',
-          body: { reason: reasonText, challenge_token: await makeChallengeToken('comment_report', reportBox) },
-        });
-        reportBox.replaceChildren();
-        const doneMsg = document.createElement('div');
-        doneMsg.className = 'cmt-report-done';
-        doneMsg.textContent = '✓ הדיווח נשלח ומופיע כעת בממשק הניהול לבדיקה.';
-        reportBox.appendChild(doneMsg);
-        reportBtn.disabled = true;
-        reportSpan.textContent = 'דווח ✓';
-        app?.toast?.('הדיווח נשלח לבדיקת מנהל האתר');
-        refreshAdminBadge();
-      } catch (err) {
-        app?.toast?.(err.message || 'שגיאה בשליחת הדיווח');
-        reportSendBtn.disabled = false;
-      }
-    });
-
-    reportActs.appendChild(reportCancelBtn);
-    reportActs.appendChild(reportSendBtn);
-    reportBox.appendChild(reportActs);
-
-    reportBtn.addEventListener('click', () => {
-      if (reportBtn.disabled) return;
-      reportBox.hidden = !reportBox.hidden;
-      if (!reportBox.hidden) {
-        preloadTurnstile();
-        setTimeout(() => {
-          reportBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-          reportInput.focus();
-        }, 40);
-      }
-    });
-
-    // עריכת תשובה עצמית בלבד (הרב על תשובותיו או דניאל על תגובותיו)
-    const activeRole = getCurrentRole();
-    const canEditSelf =
-      isLocalOrAdmin() &&
-      (activeRole === 'rabbi' || activeRole === 'admin') &&
-      item.author_role === activeRole && (LOCAL_MODE || item.can_edit === true);
-
-    let editBox = null;
-    if (canEditSelf) {
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'cmt-act-btn cmt-edit-btn';
-      editBtn.textContent = '✎ עריכה';
-      foot.appendChild(editBtn);
-
-      editBox = document.createElement('div');
-      editBox.className = 'cmt-inline-edit';
-      editBox.hidden = true;
-
-      const editInput = document.createElement('textarea');
-      editInput.rows = 3;
-      editInput.dir = 'auto';
-      editInput.value = item.body;
-      attachAutoGrow(editInput, 84, 240);
-      editBox.appendChild(editInput);
-
-      const editActs = document.createElement('div');
-      editActs.className = 'cmt-inline-edit-acts';
-
-      const cancelEditBtn = document.createElement('button');
-      cancelEditBtn.type = 'button';
-      cancelEditBtn.className = 'btn btn-ghost btn-sm';
-      cancelEditBtn.textContent = 'ביטול';
-      cancelEditBtn.addEventListener('click', () => {
-        editInput.value = item.body;
-        editBox.hidden = true;
-      });
-
-      const saveEditBtn = document.createElement('button');
-      saveEditBtn.type = 'button';
-      saveEditBtn.className = 'btn btn-sm feedback-submit-btn';
-      saveEditBtn.textContent = 'שמירת שינויים';
-      saveEditBtn.addEventListener('click', async () => {
-        const nextText = editInput.value.trim();
-        if (!nextText) return;
-        saveEditBtn.disabled = true;
-        try {
-          const res = await apiFetch(`/v1/comments/${encodeURIComponent(item.id)}`, {
-            method: 'PATCH',
-            headers: getAdminHeaders(activeRole),
-            body: { body: nextText, expected_version: item.version },
-          });
-          item.body = res?.comment?.body || nextText;
-          item.version = res?.comment?.version || item.version;
-          bodyEl.textContent = item.body;
-          editBox.hidden = true;
-          app?.toast?.('השינויים בתשובה נשמרו');
-        } catch (err) {
-          app?.toast?.(err.message || 'שגיאה בשמירת העריכה');
-        } finally {
-          saveEditBtn.disabled = false;
-        }
-      });
-
-      editActs.appendChild(cancelEditBtn);
-      editActs.appendChild(saveEditBtn);
-      editBox.appendChild(editActs);
-
-      editBtn.addEventListener('click', () => {
-        editBox.hidden = !editBox.hidden;
-        if (!editBox.hidden) {
-          editInput.value = item.body;
-          setTimeout(() => {
-            editBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-            editInput.focus();
-          }, 40);
-        }
-      });
-    }
-
-    card.appendChild(foot);
-    card.appendChild(reportBox);
-    if (editBox) card.appendChild(editBox);
-
-    if (!isReply && Array.isArray(item.replies) && item.replies.length > 0) {
-      const repliesBox = document.createElement('div');
-      repliesBox.className = 'cmt-replies';
-      for (const rep of item.replies) {
-        repliesBox.appendChild(createCommentCardDom(rep, true));
-      }
-      card.appendChild(repliesBox);
-    }
-
-    return card;
+    if (state.error) nodes.push(el(`<div class="yt-none" role="alert"><p>${esc(state.error)}</p><button type="button" class="yt-btn is-soft" data-again>לנסות שוב</button></div>`));
+    else if (!state.items) nodes.push(el('<p class="yt-none" role="status">טוען תגובות</p>'));
+    else if (!items.length) nodes.push(el('<p class="yt-none">עוד אין תגובות על השיעור הזה. אפשר להיות הראשונים.</p>'));
+    else if (state.next) nodes.push(el(`<button type="button" class="yt-btn is-soft yt-more" data-older${state.more ? ' disabled' : ''}>${state.more ? 'טוען' : 'תגובות קודמות'}</button>`));
+    const now = [...list.children];
+    if (now.length === nodes.length && now.every((node, i) => node === nodes[i])) return;
+    const focused = list.contains(document.activeElement) ? document.activeElement : null;
+    list.replaceChildren(...nodes);
+    if (focused && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
   }
 
-  // data: תשובת השרת (עמוד של 20 תגובות ראשיות). append: הוספת עמוד נוסף לרשימה הקיימת
-  function renderCommentsList(data, lessonId, append = false) {
-    const items = data?.items || [];
-    if (!append) {
-      commentsList.replaceChildren();
-      commentsShown = 0;
-    }
-    for (const root of items) {
-      commentsShown += 1 + (Array.isArray(root.replies) ? root.replies.length : 0);
-    }
-    commentsCountLabel.textContent =
-      commentsShown === 0
-        ? 'עדיין אין תגובות מפורסמות לשיעור זה'
-        : data.next_cursor
-        ? `${commentsShown} התגובות האחרונות`
-        : commentsShown === 1
-        ? 'תגובה אחת'
-        : `${commentsShown} תגובות`;
+  // ---- טעינה ----
 
-    if (commentsShown === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'cmt-empty';
-      empty.textContent = 'היו הראשונים להוסיף הארה, שאלה או נקודה למחשבה על השיעור.';
-      commentsList.appendChild(empty);
-      return;
-    }
-
-    for (const root of items) {
-      commentsList.appendChild(createCommentCardDom(root, false));
-    }
-    if (data.next_cursor) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'btn btn-ghost cmt-more';
-      more.textContent = 'תגובות קודמות';
-      more.addEventListener('click', async () => {
-        more.disabled = true;
-        const reqSeq = activeRequestSeq;
-        try {
-          const next = await apiFetch(`/v1/lessons/${encodeURIComponent(lessonId)}/comments?cursor=${encodeURIComponent(data.next_cursor)}`);
-          if (reqSeq !== activeRequestSeq || !more.isConnected) return;
-          more.remove();
-          renderCommentsList(next, lessonId, true);
-        } catch (err) {
-          app?.toast?.(err.message || 'לא ניתן לטעון תגובות כרגע');
-          more.disabled = false;
-        }
-      });
-      commentsList.appendChild(more);
-    }
-  }
-
-  async function openComments(mediaPath, triggerEl) {
-    const targetPath = mediaPath || app?.getNowId?.();
-    if (!targetPath) {
-      app?.toast?.('בחרו שיעור כדי לצפות או להוסיף תגובות');
-      return;
-    }
-    if (!app?.byId || !Object.hasOwn(app.byId, targetPath)) {
-      app?.toast?.('השיעור המבוקש לא נמצא');
-      return;
-    }
-
-    if (currentMediaPath && currentMediaPath !== targetPath) {
-      saveCurrentCommentDraft();
-    }
-
-    currentMediaPath = targetPath;
-    currentLessonId = null;
-    commentsReturnFocus = triggerEl || document.activeElement;
-    commentIdempotencyKey = newUuid();
-
-    const it = app.byId[targetPath];
-    const artEl = $('#commentsArt');
-    if (it && app?.artOf && app?.IMG && artEl) {
-      artEl.src = app.IMG(app.artOf(it), 160, 160);
-      artEl.hidden = false;
-    } else if (artEl) {
-      artEl.hidden = true;
-    }
-    if (it) {
-      const sName = it.kind === 'm' ? `מסכת ${it.masechet} · סדר ${it.seder}` : app.seriesName(it);
-      commentsKicker.textContent = sName;
-      commentsTitle.textContent = app.epName(it) || app.fullName(it);
-    } else {
-      commentsKicker.textContent = 'תגובות על השיעור';
-      commentsTitle.textContent = targetPath;
-    }
-    commentsNotice.hidden = true;
-    commentError.hidden = true;
-
-    // שחזור טיוטה אם נשמרה לשיעור זה
-    const saved = commentDrafts.get(targetPath);
-    if (saved) {
-      commentBody.value = saved.body;
-      setReplyTarget(saved.replyTo || null);
-      commentsForm.hidden = false;
-    } else {
-      commentBody.value = '';
-      setReplyTarget(null);
-      commentsForm.hidden = true;
-    }
-
-    // שמירת שם המגיב במכשיר לנוחות (או מילוי אוטומטי כשמחוברים כרב)
-    if (!fillOfficialName()) {
-      const savedName = localStorage.getItem('shiurim.commentAuthor') || '';
-      if (savedName && !commentAuthor.value) commentAuthor.value = savedName;
-    }
-
-    resetSheet(commentsLayer);
-    commentsLayer.hidden = false;
-    document.body.classList.add('feedback-open');
-    app?.pushOverlay?.('comments', () => closeComments(true));
-    commentsScroll.scrollTop = 0;
-    commentsWriteToggle.focus();
-    await loadComments(targetPath);
-  }
-
-  async function loadComments(targetPath) {
-    commentsCountLabel.textContent = 'טוען תגובות…';
-    const loadingEl = document.createElement('p');
-    loadingEl.className = 'cmt-loading';
-    loadingEl.textContent = 'טוען תגובות לשיעור…';
-    commentsList.replaceChildren(loadingEl);
-
-    const reqSeq = ++activeRequestSeq;
+  async function loadThread(id, older = false) {
+    const state = threads.get(id) || { seq: 0 };
+    threads.set(id, state);
+    const seq = ++state.seq, cursor = older ? state.next : null;
+    state.error = '';
+    state.more = older;
+    draw(id);
     try {
-      const lessonId = await resolveLessonId(targetPath);
-      if (reqSeq !== activeRequestSeq) return;
-      currentLessonId = lessonId;
-
-      const data = await apiFetch(`/v1/lessons/${encodeURIComponent(lessonId)}/comments`);
-      if (reqSeq !== activeRequestSeq) return;
-      renderCommentsList(data, lessonId);
+      state.lessonId = await resolveLessonId(id);
+      const data = await apiFetch(`/v1/lessons/${encodeURIComponent(state.lessonId)}/comments${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
+      if (seq !== state.seq) return;
+      const got = data?.items || [], ids = new Set(got.map((c) => c.id)), last = got[got.length - 1]?.created_at;
+      if (older) {
+        state.items = [...state.items.filter((c) => !ids.has(c.id)), ...got];
+        state.next = data.next_cursor || null;
+        state.paged = true;
+      } else if (state.paged && data?.next_cursor) {
+        // רענון אחרי שנטענו עמודים קודמים: שומרים אותם מתחת לעמוד הראשון החדש
+        state.items = [...got, ...state.items.filter((c) => !ids.has(c.id) && !c.pinned && c.created_at < last)];
+      } else {
+        state.items = got;
+        state.next = data?.next_cursor || null;
+        state.paged = false;
+      }
+      const live = new Set(state.items.flatMap((c) => [c.id, ...(c.replies || []).map((r) => r.id)]));
+      if (myPending().some((c) => live.has(c.id))) kept.set(MINE_KEY, myPending().filter((c) => !live.has(c.id)));
+      if (!state.next) { counts.set(id, live.size); showCounts(); }
     } catch (err) {
-      if (reqSeq !== activeRequestSeq) return;
-      commentsCountLabel.textContent = 'לא ניתן לטעון תגובות כרגע';
-      commentsList.replaceChildren();
-      const errBox = document.createElement('p');
-      errBox.className = 'cmt-empty';
-      errBox.textContent = err.message || 'שגיאה בטעינת התגובות.';
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'btn btn-ghost cmt-more';
-      retry.textContent = 'לנסות שוב';
-      retry.addEventListener('click', () => {
-        commentsWriteToggle.focus(); // הכפתור הזה נעלם; לא מאבדים את המיקוד
-        loadComments(targetPath);
-      });
-      commentsList.append(errBox, retry);
+      if (seq !== state.seq) return;
+      if (state.items) app?.toast?.(err.message); // יש מה להציג: לא מוחקים אותו בגלל תקלת רשת
+      else state.error = err.message || 'לא ניתן לטעון תגובות כרגע.';
     }
+    state.more = false;
+    draw(id);
   }
 
-  function closeComments(fromPop = false) {
-    saveCurrentCommentDraft();
-    resetSheet(commentsLayer);
-    commentsLayer.hidden = true;
-    if (fromPop !== true) app?.popOverlay?.('comments');
-    if ($('#feedback').hidden && $('#adminLayer').hidden) {
-      document.body.classList.remove('feedback-open');
-    }
-    if (commentsReturnFocus && commentsReturnFocus.isConnected) {
-      commentsReturnFocus.focus();
-    }
-  }
+  // ---- כתיבה ----
 
-  commentsWriteToggle?.addEventListener('click', () => {
-    commentsForm.hidden = !commentsForm.hidden;
-    commentError.hidden = true;
-    if (!commentsForm.hidden) {
-      preloadTurnstile();
-      fillOfficialName();
-      (commentAuthor.value.trim() ? commentBody : commentAuthor).focus();
-    }
-  });
+  function composer(id, reply, onDone) {
+    const key = id + (reply ? `>${reply.root}` : ''), verb = reply ? 'תשובה' : 'תגובה';
+    const form = el(`<form class="yt-new${reply ? ' is-re' : ''}" novalidate>${face(teamName() || authorName(), !reply)}<div class="yt-f">
+      <textarea rows="1" maxlength="3000" dir="auto" enterkeyhint="enter" aria-label="${reply ? 'התשובה שלכם' : 'התגובה שלכם'}" placeholder="${reply ? `להשיב ל${esc(reply.name)}` : 'הוספת תגובה'}">${esc(drafts.get(key) || '')}</textarea>
+      <div class="yt-fold"><div><p class="yt-err" role="alert" hidden></p><div class="yt-row"><span class="yt-me"></span><button type="button" class="yt-btn is-quiet" data-no>ביטול</button><button class="yt-btn is-main" disabled>${verb}</button></div></div></div></div></form>`);
+    const text = $('textarea', form), send = $('.is-main', form), who = $('.yt-me', form), error = $('.yt-err', form);
+    let sending = false, sendKey = newUuid(); // אותו טקסט שנשלח שוב אחרי תקלה לא יירשם פעמיים
 
-  $('#commentFormCancel')?.addEventListener('click', () => {
-    commentsForm.hidden = true;
-    setReplyTarget(null);
-    commentError.hidden = true;
-  });
+    const fit = () => {
+      text.style.height = 'auto';
+      if (text.scrollHeight) text.style.height = `${Math.min(220, text.scrollHeight)}px`;
+      send.disabled = sending || !text.value.trim();
+    };
+    const fail = (message) => { error.textContent = message; error.hidden = !message; };
+    const askName = (value = '') => { who.innerHTML = `<input class="yt-name" maxlength="60" autocomplete="name" aria-label="השם שלכם" placeholder="השם שלכם" value="${esc(value)}">`; };
+    const showName = () => {
+      const team = teamName(), name = team || authorName();
+      if (!team && $('.yt-name', who)?.value.trim()) return; // באמצע הקלדת השם
+      if (!name) { askName(); return; }
+      who.innerHTML = `<span>בשם <b>${esc(name)}</b></span>${team ? '' : '<button type="button">שינוי</button>'}`;
+      $('button', who)?.addEventListener('click', () => { askName(name); $('input', who).select(); });
+      $('.yt-av', form).outerHTML = face(name, !reply);
+    };
+    showName();
+    productionReady.then(showName);
 
-  $('#commentsCancelReply')?.addEventListener('click', () => {
-    setReplyTarget(null);
-  });
+    text.addEventListener('focus', () => { form.classList.add('is-on'); preloadTurnstile(); });
+    text.addEventListener('input', () => { drafts.set(key, text.value); sendKey = newUuid(); fit(); });
+    who.addEventListener('input', () => { sendKey = newUuid(); $('input', who).classList.remove('is-missing'); });
+    text.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
+      if (e.key === 'Escape') { e.stopPropagation(); if (!text.value.trim()) $('[data-no]', form).click(); }
+    });
+    $('[data-no]', form).addEventListener('click', () => {
+      if (sending) return;
+      text.value = '';
+      drafts.delete(key);
+      fail('');
+      fit();
+      form.classList.remove('is-on');
+      text.blur();
+      onDone?.();
+    });
 
-  $('#commentsClose')?.addEventListener('click', closeComments);
-  commentsLayer?.addEventListener('click', (e) => {
-    if (e.target === commentsLayer) closeComments();
-  });
-
-  commentsForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    commentError.hidden = true;
-
-    const displayName = commentAuthor.value.trim();
-    const bodyText = commentBody.value.trim();
-    const contactText = commentContact.value.trim();
-    const submittedPath = currentMediaPath;
-    const submittedParent = currentReplyTo ? currentReplyTo.id : null;
-    const submittedKey = commentIdempotencyKey || (commentIdempotencyKey = newUuid());
-
-    if (!displayName) {
-      commentError.textContent = 'נא להזין שם להצגה.';
-      commentError.hidden = false;
-      commentAuthor.focus();
-      return;
-    }
-    if (!bodyText) {
-      commentError.textContent = 'נא לכתוב את תוכן התגובה.';
-      commentError.hidden = false;
-      commentBody.focus();
-      return;
-    }
-    if (contactText && !contactChannel(contactText)) {
-      commentError.textContent = CONTACT_INVALID;
-      commentError.hidden = false;
-      commentContact.focus();
-      return;
-    }
-
-    setBusy(commentSubmitBtn, true);
-    try {
-      const activeRole = getCurrentRole();
-      const isOfficial = activeRole === 'rabbi' || activeRole === 'admin';
-      if (!isOfficial) {
-        localStorage.setItem('shiurim.commentAuthor', displayName);
-      }
-      const lessonId = currentLessonId || (await resolveLessonId(submittedPath));
-      if (currentMediaPath === submittedPath) currentLessonId = lessonId;
-
-      const res = await apiFetch('/v1/comments', {
-        method: 'POST',
-        headers: {
-          ...(isOfficial ? getAdminHeaders(activeRole) : {}),
-          'Idempotency-Key': submittedKey,
-        },
-        body: {
-          lesson_id: lessonId,
-          parent_id: submittedParent,
-          display_name: displayName,
-          body: bodyText,
-          contact_if_provided: contactText || null,
-          publish_immediately: isOfficial,
-          challenge_token: await makeChallengeToken('comment_create'),
-        },
-      });
-
-      // תשובה מאוחרת אינה מנקה טיוטה של שיעור אחר או טקסט שנערך בזמן ההמתנה.
-      if (currentMediaPath !== submittedPath || commentBody.value.trim() !== bodyText ||
-          commentAuthor.value.trim() !== displayName || commentContact.value.trim() !== contactText ||
-          (currentReplyTo ? currentReplyTo.id : null) !== submittedParent) {
-        app?.toast?.(res?.message || 'התגובה הקודמת נקלטה במערכת.');
-        syncVisibleCommentBadges();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (sending) return;
+      const body = text.value.trim(), input = $('input', who), team = teamName();
+      if (!body) { text.focus(); return; }
+      const name = team || (input ? input.value.trim() : authorName());
+      if (name.length < 2) {
+        if (!input) askName(name);
+        const field = $('input', who);
+        field.classList.add('is-missing');
+        field.placeholder = 'רק חסר שם';
+        field.focus();
         return;
       }
-      // ניקוי הטופס והטיוטה רק לאחר הצלחה
-      commentBody.value = '';
-      commentDrafts.delete(currentMediaPath);
-      setReplyTarget(null);
-      commentsForm.hidden = true;
-      commentIdempotencyKey = newUuid();
-
-      if (res?.status === 'published') {
-        commentsNotice.textContent =
-          activeRole === 'rabbi'
-            ? 'תשובת הרב פורסמה מיד באתר.'
-            : 'התגובה הרשמית פורסמה מיד באתר.';
-        commentsNotice.hidden = false;
-        const fresh = await apiFetch(`/v1/lessons/${encodeURIComponent(lessonId)}/comments`);
-        if (currentMediaPath === submittedPath) renderCommentsList(fresh, lessonId);
-        await syncVisibleCommentBadges();
-      } else {
-        commentsNotice.textContent =
-          res?.message || 'התגובה נשלחה ונקלטה במערכת. היא תופיע באתר לאחר אישור קצר.';
-        commentsNotice.hidden = false;
+      if (!team) saveAuthor(name);
+      sending = true;
+      text.readOnly = true;
+      send.textContent = 'שולח';
+      fail('');
+      fit();
+      try {
+        const lessonId = await resolveLessonId(id);
+        const res = await apiFetch('/v1/comments', {
+          method: 'POST',
+          headers: { ...(team ? getAdminHeaders() : {}), 'Idempotency-Key': sendKey },
+          body: {
+            lesson_id: lessonId, parent_id: reply?.root || null, display_name: name, body,
+            publish_immediately: Boolean(team), challenge_token: await makeChallengeToken('comment_create', form),
+          },
+        });
+        drafts.delete(key);
+        sendKey = newUuid();
+        text.value = '';
+        form.classList.remove('is-on');
+        text.blur();
+        who.replaceChildren();
+        showName();
+        if (res?.status === 'published') await loadThread(id);
+        else if (res?.id) {
+          kept.set(MINE_KEY, [{ id: res.id, media: id, parent_id: reply?.root || null, display_name: name, body, created_at: res.created_at || new Date().toISOString() },
+            ...myPending().filter((c) => c.id !== res.id)].slice(0, 30));
+        }
+        onDone?.();
+        draw(id);
+        const fresh = $(`[data-c="${CSS.escape(res?.id || '')}"]`);
+        if (fresh) fresh.classList.add('is-fresh');
+        else app?.toast?.(res?.message || 'התגובה התקבלה');
+        refreshAdminBadge();
+      } catch (err) {
+        // הטקסט נשאר בתיבה, ומפתח השליחה נשמר לניסיון הבא
+        if (form.isConnected) { form.classList.add('is-on'); fail(withSaved(err)); } else app?.toast?.('התגובה לא נשלחה. הטקסט שמור בדף השיעור.');
+      } finally {
+        sending = false;
+        text.readOnly = false;
+        send.textContent = verb;
+        fit();
       }
-      refreshAdminBadge();
-    } catch (err) {
-      if (currentMediaPath === submittedPath) {
-        commentError.textContent = (err.message && withSaved(err)) || 'שגיאה בשליחת התגובה. הטקסט שכתבתם נשמר.';
-        commentError.hidden = false;
-      } else app?.toast?.('שליחת התגובה הקודמת לא אושרה. הטיוטה נשמרה.');
-      // מפתח השליחה נשמר אחרי אובדן תשובת רשת; טוקן האימות יוחלף בניסיון הבא.
-    } finally {
-      setBusy(commentSubmitBtn, false);
-    }
-  });
-
-  // ---------- 3. חלונית יצירת קשר — פניות פרטיות ווואטסאפ (W6) ----------
-
-  const feedback = $('#feedback');
-  const feedbackTitle = $('#feedbackTitle');
-  const feedbackContext = $('#feedbackContext');
-  const contactChoices = $('#contactChoices');
-  const feedbackForm = $('#feedbackForm');
-  const feedbackWhatsappView = $('#feedbackWhatsappView');
-  const feedbackSuccess = $('#feedbackSuccess');
-  const feedbackSender = $('#feedbackSender');
-  const feedbackContact = $('#feedbackContact');
-  const feedbackText = $('#feedbackText');
-  const feedbackError = $('#feedbackError');
-  const feedbackSubmitBtn = $('#feedbackSubmitBtn');
-  const feedbackRefCode = $('#feedbackRefCode');
-  const feedbackWhatsappText = $('#feedbackWhatsappText');
-  const feedbackSend = $('#feedbackSend');
-
-  for (const field of [commentAuthor, commentContact, commentBody]) {
-    field?.addEventListener('input', () => { commentIdempotencyKey = newUuid(); });
-  }
-  for (const field of [feedbackSender, feedbackContact, feedbackText]) {
-    field?.addEventListener('input', () => { ticketIdempotencyKey = newUuid(); });
+    });
+    requestAnimationFrame(fit);
+    return form;
   }
 
-  const CONTACT_META = {
-    bug: {
-      title: 'דיווח על תקלה',
-      ctx: 'דיווח פרטי לצוות האתר — אינו מתפרסם באתר.',
-      ph: 'מה לא עבד כשורה? (למשל: הקלטה שלא מתנגנת, טעות בסיכום, או כפתור שלא מגיב)',
-    },
-    improvement: {
-      title: 'הצעה לשיפור',
-      ctx: 'הצעה פרטית לצוות האתר — נשמרת במערכת הפניות.',
-      ph: 'איזה שיפור או תוספת יקלו עליכם בלימוד או בהאזנה?',
-    },
-    whatsapp: {
-      title: 'פנייה בווטסאפ',
-      ctx: 'מעבר לוואטסאפ לשליחת הודעה ישירה לדניאל.',
-    },
-    mail: {
-      title: 'קבלת השיעורים במייל',
-      ctx: 'הצטרפות לרשימת התפוצה של שיעורי הרב.',
-    },
-  };
-  const feedbackKicker = $('#feedbackKicker');
-  const feedbackPanel = feedback?.querySelector('.feedback-panel');
-  const feedbackMailView = $('#feedbackMailView');
-  const feedbackMailConfirmView = $('#feedbackMailConfirmView');
-  const feedbackMailConfirmIcon = $('#feedbackMailConfirmIcon');
-  const feedbackMailConfirmTitle = $('#feedbackMailConfirmTitle');
-  const feedbackMailConfirmText = $('#feedbackMailConfirmText');
-  const feedbackMailConfirmError = $('#feedbackMailConfirmError');
-  const feedbackMailConfirmBtn = $('#feedbackMailConfirmBtn');
-  const feedbackMailConfirmRetry = $('#feedbackMailConfirmRetry');
-  const feedbackMailConfirmFoot = $('#feedbackMailConfirmFoot');
-  const feedbackMailDone = $('#feedbackMailDone');
-  const feedbackMailDoneTitle = $('#feedbackMailDoneTitle');
-  const feedbackMailClose = $('#feedbackMailClose');
-  const feedbackMailEmail = $('#feedbackMailEmail');
-  const feedbackMailError = $('#feedbackMailError');
-  const feedbackMailSubmit = $('#feedbackMailSubmit');
-  let pendingConfirmToken = '';
-  let earlyConfirmHandled = false;
+  const findComment = (id, commentId) => (threads.get(id)?.items || []).flatMap((c) => [c, ...(c.replies || [])]).find((c) => c.id === commentId);
 
-  function setCenteredCard(on) {
-    feedbackPanel?.classList.toggle('is-centered-card', Boolean(on));
-  }
-
-  function showContactChoicesView() {
-    contactKind = null;
-    setCenteredCard(false);
-    if (feedbackKicker) feedbackKicker.textContent = 'פנייה לצוות האתר';
-    feedbackTitle.textContent = 'יצירת קשר';
-    feedbackContext.textContent = 'פנייה פרטית לצוות האתר — אינה מתפרסמת באתר.';
-    contactChoices.hidden = false;
-    feedbackForm.hidden = true;
-    feedbackWhatsappView.hidden = true;
-    feedbackSuccess.hidden = true;
-    feedbackError.hidden = true;
-    if (feedbackMailView) feedbackMailView.hidden = true;
-    if (feedbackMailConfirmView) feedbackMailConfirmView.hidden = true;
-    if (feedbackMailDone) feedbackMailDone.hidden = true;
-    $('[data-contact-type]')?.focus();
-  }
-
-  function openContactChoice(kind) {
-    const meta = CONTACT_META[kind];
-    if (!meta) return;
-    setCenteredCard(false);
-    if (contactKind && contactKind !== kind && !feedbackText.value.trim()) {
-      feedbackError.hidden = true;
-    }
-    contactKind = kind;
-    // אותו סוג פנייה ואותו טקסט = אותה שליחה. כך ניסיון חוזר אחרי נפילת רשת לא יוצר פנייה כפולה
-    if (ticketKeyKind !== kind) { ticketKeyKind = kind; ticketIdempotencyKey = newUuid(); }
-    if (feedbackKicker) feedbackKicker.textContent = kind === 'mail' ? 'רשימת התפוצה' : 'פנייה לצוות האתר';
-    feedbackTitle.textContent = meta.title;
-    feedbackContext.textContent = meta.ctx;
-    contactChoices.hidden = true;
-    feedbackSuccess.hidden = true;
-    feedbackError.hidden = true;
-
-    if (feedbackMailView) feedbackMailView.hidden = kind !== 'mail';
-    if (feedbackMailConfirmView) feedbackMailConfirmView.hidden = true;
-    if (feedbackMailDone) feedbackMailDone.hidden = true;
-    if (feedbackMailDoneTitle) feedbackMailDoneTitle.textContent = 'הבקשה התקבלה';
-    if (feedbackMailClose) feedbackMailClose.textContent = 'סגירה';
-    if (kind === 'mail') {
-      feedbackForm.hidden = true;
-      feedbackWhatsappView.hidden = true;
-      feedbackMailError.hidden = true;
-      feedbackMailEmail.focus();
-    } else if (kind === 'whatsapp') {
-      feedbackForm.hidden = true;
-      feedbackWhatsappView.hidden = false;
-      updateWhatsappHref();
-      feedbackWhatsappText.focus();
-    } else {
-      feedbackWhatsappView.hidden = true;
-      feedbackForm.hidden = false;
-      feedbackText.placeholder = meta.ph;
-      feedbackText.focus();
-    }
-  }
-
-  function showConfirmInvalid(message) {
-    if (feedbackMailConfirmIcon) {
-      feedbackMailConfirmIcon.classList.add('is-err');
-      feedbackMailConfirmIcon.querySelector('use')?.setAttribute('href', '#i-alert');
-    }
-    if (feedbackMailConfirmTitle) feedbackMailConfirmTitle.textContent = 'הקישור אינו תקף';
-    if (feedbackMailConfirmText) feedbackMailConfirmText.hidden = true;
-    if (feedbackMailConfirmError) {
-      feedbackMailConfirmError.textContent = message || 'ייתכן שעבר התוקף של הקישור או שההרשמה כבר אושרה.';
-      feedbackMailConfirmError.hidden = false;
-    }
-    if (feedbackMailConfirmBtn) feedbackMailConfirmBtn.hidden = true;
-    if (feedbackMailConfirmRetry) feedbackMailConfirmRetry.hidden = false;
-    if (feedbackMailConfirmFoot) feedbackMailConfirmFoot.hidden = true;
-  }
-
-  function openMailConfirm(token) {
-    openContact();
-    contactKind = 'mail_confirm';
-    pendingConfirmToken = String(token || '').trim();
-    setCenteredCard(true);
-    contactChoices.hidden = true;
-    feedbackForm.hidden = true;
-    feedbackWhatsappView.hidden = true;
-    feedbackSuccess.hidden = true;
-    feedbackError.hidden = true;
-    if (feedbackMailView) feedbackMailView.hidden = true;
-    if (feedbackMailDone) feedbackMailDone.hidden = true;
-    if (!feedbackMailConfirmView) return;
-    feedbackMailConfirmView.hidden = false;
-    const valid = /^[A-Za-z0-9_-]{30,80}$/.test(pendingConfirmToken);
-    if (valid) {
-      if (feedbackMailConfirmIcon) {
-        feedbackMailConfirmIcon.classList.remove('is-err');
-        feedbackMailConfirmIcon.querySelector('use')?.setAttribute('href', '#i-mail');
-      }
-      if (feedbackMailConfirmTitle) feedbackMailConfirmTitle.textContent = 'אישור קבלת השיעורים במייל';
-      if (feedbackMailConfirmText) feedbackMailConfirmText.hidden = false;
-      if (feedbackMailConfirmError) feedbackMailConfirmError.hidden = true;
-      if (feedbackMailConfirmBtn) { feedbackMailConfirmBtn.hidden = false; setBusy(feedbackMailConfirmBtn, false); }
-      if (feedbackMailConfirmRetry) feedbackMailConfirmRetry.hidden = true;
-      if (feedbackMailConfirmFoot) feedbackMailConfirmFoot.hidden = false;
-    } else {
-      showConfirmInvalid('ייתכן שעבר התוקף של הקישור או שההרשמה כבר אושרה. אפשר להירשם מחדש בקלות.');
-    }
-    feedbackPanel?.setAttribute('tabindex', '-1');
-    feedbackPanel?.focus({ preventScroll: true });
-  }
-
-  feedbackMailConfirmRetry?.addEventListener('click', () => openContactChoice('mail'));
-  feedbackMailConfirmBtn?.addEventListener('click', async () => {
-    if (!pendingConfirmToken) return;
-    if (feedbackMailConfirmError) feedbackMailConfirmError.hidden = true;
-    setBusy(feedbackMailConfirmBtn, true, 'מאשר…');
+  async function toggleLike(id, btn) {
+    const c = findComment(id, btn.dataset.like);
+    if (!c || btn.dataset.busy) return;
+    let device = kept.get('shiurim.device', null);
+    if (!device) { device = newUuid(); kept.set('shiurim.device', device); }
+    const on = btn.getAttribute('aria-pressed') !== 'true', before = Number(c.likes) || 0;
+    const show = (liked, likes) => {
+      c.likes = likes;
+      const list = kept.get('shiurim.liked', []).filter((x) => x !== c.id);
+      kept.set('shiurim.liked', liked ? [c.id, ...list].slice(0, 1000) : list);
+      btn.setAttribute('aria-pressed', String(liked));
+      btn.setAttribute('aria-label', `יישר כוח${likes ? `, ${likes}` : ''}`);
+      $('span', btn).textContent = likes || '';
+    };
+    btn.dataset.busy = '1';
+    show(on, Math.max(0, before + (on ? 1 : -1)));
     try {
-      const res = await apiFetch('/v1/subscriptions/confirm', {
-        method: 'POST',
-        body: { token: pendingConfirmToken },
-      });
-      pendingConfirmToken = '';
-      if (feedbackMailConfirmView) feedbackMailConfirmView.hidden = true;
-      if (feedbackMailDoneTitle) feedbackMailDoneTitle.textContent = 'ההרשמה אושרה';
-      if (res?.message) $('#feedbackMailDoneText').textContent = res.message;
-      if (feedbackMailClose) feedbackMailClose.textContent = 'לאתר השיעורים';
-      if (feedbackMailDone) feedbackMailDone.hidden = false;
+      const res = await apiFetch(`/v1/comments/${encodeURIComponent(c.id)}/like`, { method: 'POST', body: { device, on } });
+      show(on, Number(res.likes) || 0);
     } catch (err) {
-      if (err.status) showConfirmInvalid(err.message || 'לא ניתן לאשר כרגע. נסו להירשם מחדש.');
-      else if (feedbackMailConfirmError) { // לא הגיעה תשובה: הקישור עדיין תקף, והכפתור נשאר
-        feedbackMailConfirmError.textContent = err.message;
-        feedbackMailConfirmError.hidden = false;
-      }
+      show(!on, before);
+      app?.toast?.(err.message);
     } finally {
-      setBusy(feedbackMailConfirmBtn, false);
-    }
-  });
-
-  function updateWhatsappHref() {
-    const msg = feedbackWhatsappText?.value?.trim() || '';
-    const textParam = msg ? `שלום דניאל,\n${msg}` : 'שלום דניאל, פנייה מאתר שיעורי הרב:';
-    if (feedbackSend) {
-      feedbackSend.href = `https://wa.me/${CONTACT_PHONE}?text=${encodeURIComponent(textParam)}`;
+      delete btn.dataset.busy;
     }
   }
 
-  feedbackWhatsappText?.addEventListener('input', updateWhatsappHref);
+  // דיווח ועריכה נפתחים בתוך התגובה עצמה
+  function openReport(btn) {
+    const host = btn.closest('.yt-b'), was = $('.yt-ask', host);
+    if (was) { was.remove(); return; }
+    const form = el(`<form class="yt-ask" novalidate><p>מה הבעיה בתגובה?</p><div class="yt-chips">${['תוכן לא מתאים', 'טעות בתוכן', 'פרסומת'].map((r) => `<button type="button" aria-pressed="false">${r}</button>`).join('')}</div>
+      <input maxlength="300" dir="auto" aria-label="פירוט, רשות" placeholder="אפשר לפרט (רשות)"><p class="yt-err" role="alert" hidden></p>
+      <div class="yt-row"><span class="yt-me"></span><button type="button" class="yt-btn is-quiet" data-no>ביטול</button><button class="yt-btn is-main" disabled>דיווח</button></div></form>`);
+    const send = $('.is-main', form), detail = $('input', form), error = $('.yt-err', form), chips = $$('.yt-chips button', form);
+    let reason = '';
+    const check = () => { send.disabled = !reason && detail.value.trim().length < 2; };
+    for (const chip of chips) chip.addEventListener('click', () => { reason = chip.textContent; chips.forEach((x) => x.setAttribute('aria-pressed', String(x === chip))); check(); });
+    detail.addEventListener('input', check);
+    $('[data-no]', form).addEventListener('click', () => { form.remove(); btn.focus(); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (send.disabled) return;
+      send.disabled = true;
+      error.hidden = true;
+      try {
+        await apiFetch(`/v1/comments/${encodeURIComponent(btn.dataset.report)}/reports`, {
+          method: 'POST',
+          body: { reason: [reason, detail.value.trim()].filter(Boolean).join(': '), challenge_token: await makeChallengeToken('comment_report', form) },
+        });
+        form.replaceWith(el('<p class="yt-own" role="status">תודה, הדיווח הגיע לצוות האתר.</p>'));
+        btn.remove();
+        refreshAdminBadge();
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        check();
+      }
+    });
+    host.append(form);
+    preloadTurnstile();
+    chips[0].focus({ preventScroll: true });
+    form.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
+  }
 
-  // ---------- הפניות שלי: התשובה לפנייה פרטית מופיעה אצל הפונה ----------
-  // הדפדפן זוכר רק את מספר האסמכתא, הסוג והתאריך. נוסח הפנייה לא נשמר במכשיר.
+  // הרב ודניאל עורכים רק את מה שכתבו בעצמם; השרת בודק את זה שוב
+  function openEdit(id, btn) {
+    const c = findComment(id, btn.dataset.edit), host = btn.closest('.yt-b');
+    if (!c || $('.yt-ask', host)) return;
+    const shown = $('.yt-t', host);
+    const form = el(`<form class="yt-ask" novalidate><textarea rows="3" maxlength="3000" dir="auto" aria-label="עריכת התגובה">${esc(c.body)}</textarea><p class="yt-err" role="alert" hidden></p>
+      <div class="yt-row"><span class="yt-me"></span><button type="button" class="yt-btn is-quiet" data-no>ביטול</button><button class="yt-btn is-main">שמירה</button></div></form>`);
+    const close = () => { form.remove(); shown.hidden = false; };
+    $('[data-no]', form).addEventListener('click', close);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = $('textarea', form).value.trim(), send = $('.is-main', form), error = $('.yt-err', form);
+      if (!text || send.disabled) return;
+      send.disabled = true;
+      try {
+        const res = await apiFetch(`/v1/comments/${encodeURIComponent(c.id)}`, { method: 'PATCH', headers: getAdminHeaders(), body: { body: text, expected_version: c.version } });
+        c.body = res?.comment?.body || text;
+        c.version = res?.comment?.version || c.version;
+        close();
+        draw(id);
+        app?.toast?.('השינוי נשמר');
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        send.disabled = false;
+      }
+    });
+    shown.hidden = true;
+    shown.after(form);
+    $('textarea', form).focus();
+  }
 
+  async function togglePin(id, btn) {
+    const c = findComment(id, btn.dataset.pin);
+    if (!c || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await apiFetch(`/v1/admin/comments/${encodeURIComponent(c.id)}/pin`, { method: 'POST', headers: getAdminHeaders(), body: { pinned: !c.pinned, expected_version: c.version } });
+      app?.toast?.(c.pinned ? 'הנעיצה בוטלה' : 'התגובה נעוצה בראש הרשימה');
+      threads.get(id).paged = false;
+      await loadThread(id);
+    } catch (err) {
+      app?.toast?.(err.message);
+      btn.disabled = false;
+    }
+  }
+
+  function mountComments(host, id) {
+    const box = el(`<section class="yt" data-for="${esc(id)}" aria-label="תגובות על השיעור"><header class="yt-h"><h2 data-cnt="${esc(id)}">${label(id)}</h2></header><div class="yt-new0"></div><div class="yt-l"></div></section>`);
+    const main = composer(id);
+    $('.yt-new0', box).append(main);
+    if (drafts.get(id)?.trim()) main.classList.add('is-on');
+    box.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const d = btn.dataset;
+      if (d.like) toggleLike(id, btn);
+      else if (d.report) openReport(btn);
+      else if (d.edit) openEdit(id, btn);
+      else if (d.pin) togglePin(id, btn);
+      else if ('again' in d) loadThread(id);
+      else if ('older' in d) loadThread(id, true);
+      else if (d.un) {
+        if (unfolded.has(d.un)) unfolded.delete(d.un); else unfolded.add(d.un);
+        draw(id);
+        $(`[data-un="${CSS.escape(d.un)}"]`, box)?.focus({ preventScroll: true });
+      } else if (d.re) {
+        const slot = $('.yt-slot', btn.closest('.yt-th'));
+        $$('.yt-slot', box).forEach((s) => s.replaceChildren());
+        const reply = composer(id, { root: d.re, name: d.to }, () => reply.remove()); // התיבה עוברת לשרשור החדש כשמציירים אותו מחדש
+        slot.append(reply);
+        $('textarea', slot).focus({ preventScroll: true });
+        setTimeout(() => slot.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }), 230);
+      }
+    });
+    host.replaceChildren(box);
+    loadThread(id);
+    productionReady.then(() => draw(id)); // "נעיצה" תלויה בזהות, שנטענת בנפרד
+  }
+
+  // ---------- 3. יצירת קשר: דף באתר (#/contact), והרשמה לרשימת התפוצה ----------
+
+  const TOPICS = {
+    bug: ['משהו לא עובד', 'מה קרה, ובאיזה שיעור?', 'הדיווח שלכם'],
+    improvement: ['יש לי הצעה', 'מה היה עוזר לכם?', 'ההצעה שלכם'],
+    question: ['שאלה אחרת', 'מה תרצו לשאול?', 'השאלה שלכם'],
+  };
+  const ticketDraft = { topic: '', body: '', name: '', contact: '' };
+  let ticketKey = newUuid(); // אותה פנייה שנשלחת שוב אחרי נפילת רשת לא נרשמת פעמיים
+  let wantMail = false;
+  const say = (node, message) => { node.textContent = message; node.hidden = !message; };
+
+  const EMAIL_OK = /^[^\s@<>"'(),;:\\[\]]+@[^\s@<>"'(),;:\\[\]]+\.[^\s@<>"'(),;:\\[\]]{2,}$/;
+  // השרת עונה אותה תשובה לכתובת חדשה ולכתובת שכבר ברשימה, כדי לא לגלות מי רשום
+  async function subscribe(raw, container) {
+    const email = String(raw || '').trim();
+    if (!EMAIL_OK.test(email) || email.length > 254) throw Object.assign(new Error('כדאי לבדוק שוב את כתובת המייל.'), { field: true });
+    const res = await apiFetch('/v1/subscriptions', { method: 'POST', body: { email, challenge_token: await makeChallengeToken('subscribe', container) } });
+    window.ShiurimLesson.joinedMail();
+    return res?.message || 'שלחנו אליכם מייל קצר לאישור. אחרי שתאשרו, השיעורים יתחילו להגיע.';
+  }
+
+  // הפניות שלי: הדפדפן זוכר רק את מספר הפנייה, הסוג והתאריך. נוסח הפנייה לא נשמר במכשיר.
   const TICKETS_KEY = 'shiurim.myTickets';
   const REF_RE = /^REF-[0-9A-F]{16}$/;
-  const myTicketsList = $('#myTicketsList');
   const contactReplyBadge = $('#contactReplyBadge');
-  const ticketLookupForm = $('#ticketLookup');
-  const ticketLookupInput = $('#ticketLookupInput');
-  const ticketLookupError = $('#ticketLookupError');
 
   function loadMyTickets() {
-    try {
-      const list = JSON.parse(localStorage.getItem(TICKETS_KEY) || '[]');
-      return Array.isArray(list) ? list.filter((t) => t && REF_RE.test(t.reference)) : [];
-    } catch {
-      return [];
-    }
+    const list = kept.get(TICKETS_KEY, []);
+    return Array.isArray(list) ? list.filter((t) => t && REF_RE.test(t.reference)) : [];
   }
 
   function saveMyTickets(list) {
@@ -1341,10 +881,10 @@
     ]);
   }
 
-  function setReplyBadge(count) {
-    contactReplyBadge.textContent = String(count);
-    contactReplyBadge.hidden = count <= 0;
-    $('#contactOpen')?.setAttribute('aria-label', count > 0 ? 'יצירת קשר, יש תשובה לפנייה שלכם' : 'יצירת קשר');
+  function setReplyBadge(n) {
+    contactReplyBadge.textContent = String(n);
+    contactReplyBadge.hidden = n <= 0;
+    $('#contactOpen')?.setAttribute('aria-label', n > 0 ? 'יצירת קשר, יש תשובה לפנייה שלכם' : 'יצירת קשר');
   }
 
   async function lookupTickets(references, seen) {
@@ -1365,218 +905,232 @@
     }
   }
 
-  function renderMyTickets(items) {
-    myTicketsList.replaceChildren();
-    myTicketsList.hidden = !items.length;
-    for (const item of [...items].sort((a, b) => Boolean(b.reply_body) - Boolean(a.reply_body))) {
-      const card = document.createElement('article');
-      card.className = `my-ticket${item.reply_body ? ' is-answered' : ''}`;
-      card.dataset.reference = item.reference;
-      const head = document.createElement('div');
-      head.className = 'my-ticket-head';
-      const title = document.createElement('b');
-      const what = item.category === 'improvement' ? 'ההצעה שלכם' : 'הדיווח שלכם';
-      title.textContent = item.reply_body ? `תשובה על ${what}` : what;
-      const when = document.createElement('small');
-      when.textContent = new Date(item.reply_body ? item.replied_at : item.created_at).toLocaleDateString('he-IL', { day: 'numeric', month: 'short' });
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'my-ticket-remove';
-      remove.setAttribute('aria-label', 'הסרת הפנייה מהמכשיר הזה');
-      remove.title = 'הסרה מהמכשיר הזה';
-      remove.appendChild(makeSvgIcon('x'));
-      remove.addEventListener('click', () => {
+  function renderMyTickets(box, items) {
+    box.hidden = !items.length;
+    box.replaceChildren(...[...items].sort((a, b) => Boolean(b.reply_body) - Boolean(a.reply_body)).map((item) => {
+      const what = (TOPICS[item.topic || item.category] || TOPICS.question)[2];
+      const card = el(`<article class="ct-t${item.reply_body ? ' is-answered' : ''}" data-reference="${esc(item.reference)}">
+        <header><b>${item.reply_body ? `תשובה על ${what}` : what}</b><small>${esc(ago(item.reply_body ? item.replied_at : item.created_at))}</small>
+        <button type="button" class="yt-x" aria-label="הסרת הפנייה מהמכשיר הזה" title="הסרה מהמכשיר הזה">${ic('x')}</button></header>
+        <p dir="auto">${item.reply_body ? esc(item.reply_body) : 'קיבלנו. עוד לא נכתבה תשובה.'}</p></article>`);
+      $('.yt-x', card).addEventListener('click', () => {
         saveMyTickets(loadMyTickets().filter((t) => t.reference !== item.reference));
         card.remove();
-        myTicketsList.hidden = !myTicketsList.children.length;
+        box.hidden = !box.children.length;
       });
-      head.append(title, when, remove);
-      card.appendChild(head);
-      const body = document.createElement('p');
-      body.className = item.reply_body ? 'cmt-body' : 'my-ticket-wait';
-      body.dir = 'auto';
-      body.textContent = item.reply_body || 'הפנייה התקבלה. עוד לא נכתבה תשובה.';
-      card.appendChild(body);
-      myTicketsList.appendChild(card);
-    }
+      return card;
+    }));
   }
 
-  async function showMyTickets() {
+  async function showMyTickets(box) {
     const mine = loadMyTickets();
-    if (!mine.length) { renderMyTickets([]); return; }
+    if (!mine.length) { renderMyTickets(box, []); return; }
     try {
       const items = await lookupTickets(mine.map((t) => t.reference), true);
-      renderMyTickets(items);
+      renderMyTickets(box, items);
       const replied = new Map(items.filter((x) => x.reply_body).map((x) => [x.reference, x.replied_at]));
       saveMyTickets(loadMyTickets().map((t) => (replied.has(t.reference) ? { ...t, seen: replied.get(t.reference) } : t)));
       setReplyBadge(0);
     } catch {
-      // בלי רשת: הטפסים עדיין נגישים, והתשובות ייטענו בפתיחה הבאה
+      // בלי רשת: הטופס עדיין נגיש, והתשובות ייטענו בפתיחה הבאה
     }
   }
 
-  $('#ticketLookupToggle')?.addEventListener('click', () => {
-    ticketLookupForm.hidden = !ticketLookupForm.hidden;
-    if (!ticketLookupForm.hidden) ticketLookupInput.focus();
-  });
-  ticketLookupForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    ticketLookupError.hidden = true;
-    const showError = (message) => {
-      ticketLookupError.textContent = message;
-      ticketLookupError.hidden = false;
-      ticketLookupInput.focus();
-    };
-    const code = ticketLookupInput.value.toUpperCase().replace(/[\s‎‏]/g, '').replace(/^(?:REF-?)?/, 'REF-');
-    if (!REF_RE.test(code)) { showError('נא להקליד את מספר האסמכתא כמו שהוא הופיע בסיום השליחה.'); return; }
-    const btn = $('#ticketLookupBtn');
-    btn.disabled = true;
-    try {
-      const [found] = await lookupTickets([code], false);
-      if (!found) { showError('לא נמצאה פנייה עם המספר הזה.'); return; }
-      rememberTicket(found);
-      ticketLookupInput.value = '';
-      ticketLookupForm.hidden = true;
-      await showMyTickets();
-      myTicketsList.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    } catch (err) {
-      showError(err.message || 'הבדיקה לא הצליחה. נסו שוב בעוד רגע.');
-    } finally {
-      btn.disabled = false;
-    }
-  });
+  function mountContact(host) {
+    const page = el(`<div class="ct"><h1 class="page-title">יצירת קשר</h1>
+      <section class="ct-p"><div class="ct-my" aria-live="polite" hidden></div><div class="ct-sent" role="status" hidden></div>
+        <p>כתבו לנו, והתשובה תופיע כאן בדף. רק צוות האתר רואה את זה.</p>
+        <form class="ct-f" novalidate><div class="ct-k" role="group" aria-label="על מה">${Object.entries(TOPICS).map(([k, [name]]) => `<button type="button" class="chip" data-topic="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
+          <textarea rows="4" maxlength="5000" dir="auto" aria-label="ההודעה שלכם"></textarea>
+          <div class="ct-2"><input name="who" maxlength="60" autocomplete="name" dir="auto" aria-label="שם, רשות" placeholder="שם (רשות)"><input name="back" maxlength="120" dir="auto" aria-label="מייל או טלפון לתשובה, רשות" placeholder="מייל או טלפון (רשות)"></div>
+          <p class="yt-err" role="alert" hidden></p>
+          <div class="ct-a"><button class="yt-btn is-main">שליחה</button><a class="yt-btn is-quiet" target="_blank" rel="noopener noreferrer">או בוואטסאפ</a></div></form></section>
+      <section class="ct-p" id="contactMail"><h2>השיעורים במייל</h2><p>פרשה, מועדים ועיון יגיעו אליכם כשהם עולים לאתר. אפשר לבקש הסרה בכל עת, בתשובה לאחד המיילים.</p>
+        <form class="ct-m" novalidate><input type="email" inputmode="email" autocomplete="email" maxlength="254" dir="ltr" aria-label="כתובת המייל שלכם" placeholder="name@example.com"><button class="yt-btn is-main">הצטרפות</button></form><p class="yt-err" role="alert" hidden></p></section>
+      <details class="ct-p ct-d"><summary>פניתם ממכשיר אחר? אפשר לבדוק תשובה לפי מספר הפנייה</summary>
+        <form class="ct-m" novalidate><input maxlength="30" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="מספר הפנייה" placeholder="REF-"><button class="yt-btn is-main">בדיקה</button></form><p class="yt-err" role="alert" hidden></p></details></div>`);
+    const my = $('.ct-my', page), sent = $('.ct-sent', page), form = $('.ct-f', page);
+    const text = $('textarea', form), who = $('[name=who]', form), back = $('[name=back]', form), send = $('.is-main', form), error = $('.yt-err', form);
 
-  function openContact(triggerEl) {
-    contactReturnFocus = triggerEl || document.activeElement;
-    preloadTurnstile();
-    resetSheet(feedback);
+    const show = () => {
+      text.placeholder = TOPICS[ticketDraft.topic]?.[1] || 'מה תרצו לכתוב?';
+      for (const chip of $$('[data-topic]', form)) {
+        chip.setAttribute('aria-pressed', String(chip.dataset.topic === ticketDraft.topic));
+        chip.classList.toggle('is-on', chip.dataset.topic === ticketDraft.topic);
+      }
+      const body = ticketDraft.body.trim().slice(0, 1500);
+      $('.ct-a a', form).href = `https://wa.me/${CONTACT_PHONE}?text=${encodeURIComponent(body ? `שלום דניאל,\n${body}` : 'שלום דניאל, פנייה מאתר שיעורי הרב:')}`;
+    };
+    const changed = () => { Object.assign(ticketDraft, { body: text.value, name: who.value, contact: back.value }); ticketKey = newUuid(); show(); };
+    text.value = ticketDraft.body;
+    who.value = ticketDraft.name || authorName();
+    back.value = ticketDraft.contact;
+    show();
+    form.addEventListener('input', changed);
+    form.addEventListener('focusin', preloadTurnstile, { once: true });
+    for (const chip of $$('[data-topic]', form)) chip.addEventListener('click', () => { ticketDraft.topic = chip.dataset.topic; changed(); text.focus(); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (send.disabled) return;
+      const body = text.value.trim(), contact = back.value.trim(), topic = ticketDraft.topic || 'question', category = topic === 'question' ? 'improvement' : topic;
+      say(error, '');
+      if (body.length < 3) { say(error, 'עוד לא כתבתם מה תרצו לומר.'); text.focus(); return; }
+      if (contact && !contactChannel(contact)) { say(error, CONTACT_INVALID); back.focus(); return; }
+      send.disabled = true;
+      send.textContent = 'שולח';
+      for (const field of [text, who, back]) field.readOnly = true;
+      try {
+        const res = await apiFetch('/v1/tickets', {
+          method: 'POST',
+          headers: { 'Idempotency-Key': ticketKey },
+          body: {
+            category, ...(topic === 'question' && { topic }), body, sender_name: who.value.trim() || null, contact: contact || null,
+            site_reply: saveMyTickets(loadMyTickets()), // האם הדפדפן מצליח לזכור את הפנייה
+            challenge_token: await makeChallengeToken('ticket_create', form),
+          },
+        });
+        rememberTicket({ reference: res?.reference, category, created_at: res?.created_at });
+        Object.assign(ticketDraft, { topic: '', body: '' });
+        ticketKey = newUuid();
+        text.value = '';
+        show();
+        sent.innerHTML = `<p dir="auto">${esc(body)}</p><small>${ic('check')}<span>קיבלנו. התשובה תופיע כאן בדף. ממכשיר אחר אפשר לבדוק לפי מספר הפנייה <code dir="ltr">${esc(res?.reference || '')}</code></span></small>`;
+        sent.hidden = false;
+        if (sent.isConnected) sent.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+        else app?.toast?.('הפנייה התקבלה');
+        refreshAdminBadge();
+      } catch (err) {
+        if (form.isConnected) say(error, withSaved(err)); else app?.toast?.('הפנייה לא נשלחה. הטקסט שמור בדף יצירת קשר.');
+      } finally {
+        send.disabled = false;
+        send.textContent = 'שליחה';
+        for (const field of [text, who, back]) field.readOnly = false;
+      }
+    });
+
+    const mail = $('#contactMail', page), mailForm = $('form', mail), mailInput = $('input', mail), mailBtn = $('button', mail), mailError = $('.yt-err', mail);
+    mailInput.addEventListener('focus', preloadTurnstile, { once: true });
+    mailForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (mailBtn.disabled) return;
+      say(mailError, '');
+      mailBtn.disabled = true;
+      mailBtn.textContent = 'שולח';
+      try {
+        const message = await subscribe(mailInput.value, mailForm);
+        mailForm.replaceWith(el(`<p class="ct-ok" role="status">${ic('check')}<span>${esc(message)}</span></p>`));
+      } catch (err) {
+        say(mailError, err.message);
+        mailBtn.disabled = false;
+        mailBtn.textContent = 'הצטרפות';
+        if (err.field) mailInput.focus();
+      }
+    });
+
+    const look = $('.ct-d', page), lookInput = $('input', look), lookBtn = $('button', look), lookError = $('.yt-err', look);
+    $('form', look).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      say(lookError, '');
+      const code = lookInput.value.toUpperCase().replace(/[\s‎‏]/g, '').replace(/^(?:REF-?)?/, 'REF-');
+      if (!REF_RE.test(code)) { say(lookError, 'כדאי להקליד את המספר בדיוק כמו שהופיע אחרי השליחה.'); lookInput.focus(); return; }
+      lookBtn.disabled = true;
+      try {
+        const [found] = await lookupTickets([code], false);
+        if (!found) { say(lookError, 'לא מצאנו פנייה עם המספר הזה.'); return; }
+        rememberTicket(found);
+        lookInput.value = '';
+        look.open = false;
+        await showMyTickets(my);
+        my.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+      } catch (err) {
+        say(lookError, err.message);
+      } finally {
+        lookBtn.disabled = false;
+      }
+    });
+
+    host.replaceWith(page);
+    showMyTickets(my);
+    if (wantMail) setTimeout(focusMail, 60);
+  }
+
+  function focusMail() {
+    wantMail = false;
+    $('#contactMail')?.scrollIntoView({ block: 'center' });
+    $('#contactMail input')?.focus({ preventScroll: true });
+  }
+
+  function openContact(mail = false) {
+    wantMail = mail === true;
+    if (!app) location.hash = '#/contact'; // האתר עוד נטען; הנתב יפתח את הדף
+    else if (wantMail && $('.ct')) focusMail();
+    else app.navigate('#/contact');
+  }
+
+  // ---- אישור ההרשמה מהקישור שבמייל (?confirm=...): כרטיס אחד, כי לכאן מגיעים ישר מהמייל ----
+
+  const feedback = $('#feedback');
+  const confirmView = $('#mailConfirmView');
+  const confirmBtn = $('#mailConfirmBtn');
+  const confirmError = $('#mailConfirmError');
+  let pendingConfirmToken = '';
+  let earlyConfirmHandled = false;
+
+  function confirmInvalid(message) {
+    $('#mailConfirmTitle').textContent = 'הקישור אינו תקף';
+    $('#mailConfirmText').hidden = true;
+    $('#mailConfirmFoot').hidden = true;
+    say(confirmError, message || 'ייתכן שעבר התוקף של הקישור או שההרשמה כבר אושרה.');
+    confirmBtn.hidden = true;
+    $('#mailConfirmRetry').hidden = false;
+  }
+
+  function openMailConfirm(token) {
+    pendingConfirmToken = String(token || '').trim();
     feedback.hidden = false;
     document.body.classList.add('feedback-open');
-    app?.pushOverlay?.('contact', () => closeContact(true));
-    showContactChoicesView();
-    showMyTickets();
+    app?.pushOverlay?.('contact', () => closeMailConfirm(true));
+    if (!/^[A-Za-z0-9_-]{30,80}$/.test(pendingConfirmToken)) confirmInvalid('ייתכן שעבר התוקף של הקישור או שההרשמה כבר אושרה. אפשר להירשם שוב.');
+    feedback.querySelector('.feedback-panel').focus({ preventScroll: true });
   }
 
-  function closeContact(fromPop = false) {
+  function closeMailConfirm(fromPop = false) {
     resetSheet(feedback);
     feedback.hidden = true;
     if (fromPop !== true) app?.popOverlay?.('contact');
-    if (commentsLayer.hidden && $('#adminLayer').hidden) {
-      document.body.classList.remove('feedback-open');
-    }
-    if (contactReturnFocus && contactReturnFocus.isConnected) {
-      contactReturnFocus.focus();
-    }
+    if ($('#adminLayer').hidden) document.body.classList.remove('feedback-open');
   }
 
-  $$('[data-contact-type]').forEach((btn) => {
-    btn.addEventListener('click', () => openContactChoice(btn.dataset.contactType));
-  });
-
-  $('#feedbackBack')?.addEventListener('click', showContactChoicesView);
-  $('#feedbackMailBack')?.addEventListener('click', showContactChoicesView);
-  $('#feedbackMailClose')?.addEventListener('click', () => closeContact());
-
-  // הרשמה לרשימת התפוצה: השרת שומר בקשה; מייל האישור נשלח מהמחשב של דניאל בתוך יממה
-  feedbackMailView?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    feedbackMailError.hidden = true;
-    const email = feedbackMailEmail.value.trim();
-    if (!/^[^\s@<>"'(),;:\\[\]]+@[^\s@<>"'(),;:\\[\]]+\.[^\s@<>"'(),;:\\[\]]{2,}$/.test(email) || email.length > 254) {
-      feedbackMailError.textContent = 'נא לבדוק את כתובת המייל.';
-      feedbackMailError.hidden = false;
-      feedbackMailEmail.focus();
-      return;
-    }
-    setBusy(feedbackMailSubmit, true);
+  confirmBtn?.addEventListener('click', async () => {
+    say(confirmError, '');
+    setBusy(confirmBtn, true, 'מאשר…');
     try {
-      const res = await apiFetch('/v1/subscriptions', {
-        method: 'POST',
-        body: { email, challenge_token: await makeChallengeToken('subscribe', feedbackMailView) },
-      });
-      if (res?.message) $('#feedbackMailDoneText').textContent = res.message;
-      feedbackMailEmail.value = '';
-      feedbackMailView.hidden = true;
-      feedbackMailDone.hidden = false;
-      $('#feedbackMailClose')?.focus();
+      const res = await apiFetch('/v1/subscriptions/confirm', { method: 'POST', body: { token: pendingConfirmToken } });
+      pendingConfirmToken = '';
+      confirmView.hidden = true;
+      if (res?.message) $('#mailConfirmDoneText').textContent = res.message;
+      $('#mailConfirmDone').hidden = false;
+      window.ShiurimLesson.joinedMail();
     } catch (err) {
-      feedbackMailError.textContent = err.message || 'ההרשמה לא נשלחה. נסו שוב בעוד רגע.';
-      feedbackMailError.hidden = false;
+      if (err.status) confirmInvalid(err.message);
+      else say(confirmError, err.message); // לא הגיעה תשובה: הקישור עדיין תקף, והכפתור נשאר
     } finally {
-      setBusy(feedbackMailSubmit, false);
+      setBusy(confirmBtn, false);
     }
   });
-  $('#feedbackWhatsappBack')?.addEventListener('click', showContactChoicesView);
-  $('#feedbackNewBtn')?.addEventListener('click', () => {
-    feedbackText.value = '';
-    showContactChoicesView();
-    showMyTickets();
-  });
-  $('#feedbackDoneBtn')?.addEventListener('click', closeContact);
-  $('#feedbackClose')?.addEventListener('click', closeContact);
-  feedback?.addEventListener('click', (e) => {
-    if (e.target === feedback) closeContact();
-  });
+  $('#mailConfirmRetry')?.addEventListener('click', () => { closeMailConfirm(); setTimeout(() => openContact(true), 60); });
+  for (const id of ['#feedbackClose', '#mailConfirmClose']) $(id)?.addEventListener('click', () => closeMailConfirm());
+  feedback?.addEventListener('click', (e) => { if (e.target === feedback) closeMailConfirm(); });
 
-  feedbackForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    feedbackError.hidden = true;
-
-    const bodyText = feedbackText.value.trim();
-    const submittedKind = contactKind;
-    const submittedSender = feedbackSender.value.trim();
-    const submittedContact = feedbackContact.value.trim();
-    const submittedKey = ticketIdempotencyKey || (ticketIdempotencyKey = newUuid());
-    if (!bodyText) {
-      feedbackError.textContent = 'נא לכתוב את תוכן הפנייה.';
-      feedbackError.hidden = false;
-      feedbackText.focus();
-      return;
-    }
-    if (submittedContact && !contactChannel(submittedContact)) {
-      feedbackError.textContent = CONTACT_INVALID;
-      feedbackError.hidden = false;
-      feedbackContact.focus();
-      return;
-    }
-
-    setBusy(feedbackSubmitBtn, true);
-    try {
-      const res = await apiFetch('/v1/tickets', {
-        method: 'POST',
-        headers: {
-          'Idempotency-Key': submittedKey,
-        },
-        body: {
-          category: submittedKind === 'improvement' ? 'improvement' : 'bug',
-          body: bodyText,
-          sender_name: submittedSender || null,
-          contact: submittedContact || null,
-          site_reply: saveMyTickets(loadMyTickets()), // האם הדפדפן מצליח לזכור את הפנייה
-          challenge_token: await makeChallengeToken('ticket_create'),
-        },
-      });
-
-      rememberTicket({ reference: res?.reference, category: submittedKind, created_at: res?.created_at });
-
-      if (contactKind !== submittedKind || feedbackText.value.trim() !== bodyText ||
-          feedbackSender.value.trim() !== submittedSender || feedbackContact.value.trim() !== submittedContact) {
-        app?.toast?.(`הפנייה הקודמת נקלטה: ${res?.reference || ''}`);
-        return;
-      }
-      feedbackText.value = '';
-      feedbackForm.hidden = true;
-      feedbackRefCode.textContent = res?.reference || 'REF-OK';
-      feedbackSuccess.hidden = false;
-      ticketIdempotencyKey = newUuid();
-      refreshAdminBadge();
-    } catch (err) {
-      feedbackError.textContent = (err.message && withSaved(err)) || 'שגיאה בשליחת הפנייה. הטקסט שכתבתם נשמר.';
-      feedbackError.hidden = false;
-    } finally {
-      setBusy(feedbackSubmitBtn, false);
-    }
-  });
+  function makeSvgIcon(id) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'i');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `#i-${id}`);
+    svg.appendChild(use);
+    return svg;
+  }
 
   // ---------- 4. מסך הניהול: רשימה אחת של מה שמחכה, והשיחה לידה (17.12.2026, מ-238) ----------
   // כל פעולה מוצגת מיד, אבל נשלחת לשרת רק כעבור כמה שניות (או בפעולה הבאה, או ביציאה מהדף). עד אז "ביטול" מבטל אותה לגמרי.
@@ -1664,7 +1218,7 @@
   const adminLesson = (x) => (x.media_path && app?.byId?.[x.media_path]) || null;
 
   function adminTopic(x) {
-    if (x.kind === 't') return x.category === 'improvement' ? 'הצעה לשיפור' : 'דיווח על תקלה';
+    if (x.kind === 't') return x.topic === 'question' ? 'שאלה' : x.category === 'improvement' ? 'הצעה לשיפור' : 'דיווח על תקלה';
     const it = adminLesson(x);
     return (it && app.fullName?.(it)) || x.lesson_title || 'שיעור';
   }
@@ -1752,7 +1306,7 @@
   // ---- הרשימה ----
 
   function adminThumb(x) {
-    if (x.kind === 't') return h('span', { class: 'adm-thumb is-icon' }, makeSvgIcon(x.category === 'improvement' ? 'bulb' : 'alert'));
+    if (x.kind === 't') return h('span', { class: 'adm-thumb is-icon' }, makeSvgIcon(x.topic === 'question' ? 'message' : x.category === 'improvement' ? 'bulb' : 'alert'));
     const it = adminLesson(x);
     return it ? h('img', { class: 'adm-thumb', src: app.IMG(app.artOf(it), 160, 160), alt: '', loading: 'lazy' })
       : h('span', { class: 'adm-thumb is-icon' }, makeSvgIcon('message'));
@@ -2409,7 +1963,7 @@
     adminInert.forEach((el) => { el.inert = false; });
     adminInert = [];
     if (fromPop !== true) app?.popOverlay?.('admin');
-    if (commentsLayer.hidden && feedback.hidden) document.body.classList.remove('feedback-open');
+    if (feedback.hidden) document.body.classList.remove('feedback-open');
     if (location.hash === '#/admin') history.replaceState(history.state, '', location.pathname + location.search);
     if (adminReturnFocus && adminReturnFocus.isConnected) adminReturnFocus.focus();
   }
@@ -2439,19 +1993,14 @@
       if (!admMenu.hidden) closeAdminMenu(true);
       else if (!admSearch.hidden) setAdminSearch(false);
       else if (adminEdit) { adminEdit = null; renderAdmin(); }
-    } else if (!commentsLayer.hidden) {
-      e.preventDefault();
-      e.stopPropagation();
-      closeComments();
     } else if (!feedback.hidden) {
       e.preventDefault();
       e.stopPropagation();
-      closeContact();
+      closeMailConfirm();
     }
   });
 
-  installSheetGesture(feedback, closeContact);
-  installSheetGesture(commentsLayer, closeComments);
+  installSheetGesture(feedback, closeMailConfirm);
 
   // ---------- 5. אתחול וחיבור ל-app.js ----------
 
@@ -2475,16 +2024,16 @@
     syncVisibleCommentBadges();
     const q = new URLSearchParams(location.search);
     if (earlyConfirmHandled) {
-      if (!feedback.hidden) app?.pushOverlay?.('contact', () => closeContact(true));
+      if (!feedback.hidden) app?.pushOverlay?.('contact', () => closeMailConfirm(true));
     } else if (q.has('confirm')) {
       const confirmToken = q.get('confirm') || '';
       try { history.replaceState(history.state, '', location.pathname + (location.hash && location.hash !== '#/' ? location.hash : '')); } catch {}
       openMailConfirm(confirmToken);
     } else if (q.get('open_comments')) {
-      setTimeout(() => openComments(q.get('open_comments')), 80);
+      setTimeout(() => window.ShiurimLesson.openComments(q.get('open_comments')), 80);
     } else if (q.has('subscribe')) {
       // קישור לשיתוף: https://vladomirsky.com/?subscribe פותח ישר את טופס ההרשמה למייל
-      setTimeout(() => { openContact(); openContactChoice('mail'); }, 80);
+      setTimeout(() => openContact(true), 80);
     } else if (q.has('open_contact')) {
       setTimeout(() => openContact(), 80);
     } else if (q.has('open_admin')) {
@@ -2505,13 +2054,18 @@
 
   window.ShiurimCommunity = {
     init,
-    openComments,
-    closeComments,
+    mountComments,
+    count,
+    label,
+    subscribe,
+    warmUp: preloadTurnstile,
+    isTeam: () => getCurrentRole() !== 'guest',
     openContact,
-    closeContact,
     openAdmin,
     closeAdmin,
     onRoute() {
+      const contact = $('#contactPage');
+      if (contact) mountContact(contact);
       syncVisibleCommentBadges();
     },
     onNowChange() {

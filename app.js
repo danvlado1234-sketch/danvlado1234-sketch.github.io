@@ -525,7 +525,7 @@
   const addBtn = it => { const on = !!building && building.ids.includes(it.id); return `<button class="addb${on ? ' is-on' : ''}" data-addl="${esc(it.id)}" aria-pressed="${on}" aria-label="${on ? 'הסרה מהרשימה' : 'הוספה לרשימה'}: ${esc(fullName(it))}">${icon(on ? 'check' : 'plus')}</button>`; };
   const lessonRow = it => `<div class="res res-l"><img src="${IMG(artOf(it), 120, 120)}" alt=""><div><b>${esc(it.kind === 'm' ? fullName(it) : (it.iyun || seriesName(it)))}</b><span>${esc(it.kind === 'm' ? `מסכת ${it.masechet} · ${rel(it.date)}` : `${seriesName(it)} · ${it.year}${it.tag ? ' · ' + it.tag : ''}`)}</span></div>${addBtn(it)}</div>`;
   const cmtBtn = it => `<button class="ep-cmt" type="button" data-comments="${esc(it.id)}" aria-label="תגובות ל${esc(fullName(it))}" title="תגובות על השיעור">${icon('message')}<span class="ep-cmt-n" data-cmt-badge="${esc(it.id)}" hidden>0</span></button>`;
-  const moreBtn = it => building ? addBtn(it) : `<div class="ep-acts">${cmtBtn(it)}<button class="more" data-more="${esc(it.id)}" aria-label="אפשרויות ל${esc(fullName(it))}" title="נגן הבא · הוסף לתור · שמירה לרשימה · תגובות על השיעור">${icon('more')}</button></div>`;
+  const moreBtn = it => building ? addBtn(it) : `<div class="ep-acts">${cmtBtn(it)}<button class="more" data-more="${esc(it.id)}" aria-label="אפשרויות ל${esc(fullName(it))}">${icon('more')}</button></div>`;
 
   // iy — דף העיון של המועד (#/iyun/<מועד>); onlyWeek — רק השיעורים שעלו השבוע/השנה (#/p/<פרשה>/week)
   function groupPage(title, iy, onlyWeek) {
@@ -678,9 +678,10 @@
   function routeMeta(h = location.hash) {
     const { a, b, c, bad, nh } = parseHash(h);
     if (bad || !a || a === 'admin') return { a: '', b: '', c: '', nh: '#/', depth: 0, key: 'home' };
-    if (['mishna', 'parasha', 'moadim', 'search', 'library'].includes(a) || (a === 'iyun' && !b)) {
+    if (['mishna', 'parasha', 'moadim', 'search', 'library', 'contact'].includes(a) || (a === 'iyun' && !b)) {
       return { a, b: '', c: '', nh, depth: 1, key: a };
     }
+    if (a === 's') return { a, b, c: '', nh, depth: 4, key: `s/${b}` };
     if (a === 'seder' || a === 'book') return { a, b, c: '', nh, depth: 2, key: `${a}/${b}` };
     if (a === 'm' || a === 'p' || a === 'iyun' || a === 'l') return { a, b, c, nh, depth: 3, key: `${a}/${b}` };
     return { a, b, c, nh, depth: 1, key: `${a}/${b}` };
@@ -822,6 +823,8 @@
     else if (a === 'iyun' && !b) { filter = 'i'; html = sectionPage('i'); flat = false; nav = 'home'; activeChip = 'i'; }
     else if (a === 'm') html = masechetPage(b, c);
     else if (a === 'p') html = groupPage(b, false, c === 'week');
+    else if (a === 's' && has(byId, b)) html = window.ShiurimLesson.page(b);
+    else if (a === 'contact') html = '<div id="contactPage"></div>';
     else if (a === 'seder') html = sederPage(b);
     else if (a === 'book' && has(CHUMASH, b)) html = `<a class="up-link" href="#/parasha">${icon('prev')}פרשת השבוע</a><h1 class="page-title">חומש ${esc(b)}</h1><p class="note">${CHUMASH[b].length} פרשות · כל הפרשות מופיעות — גם מה שעוד לא הוקלט.</p><br>
       <div class="grid sq-grid">${CHUMASH[b].map(t => groups[t] ? squareCard(groups[t]) : ghostSq(t, `פרשת ${t}`)).join('')}</div>`;
@@ -843,6 +846,7 @@
     if (keep && sx != null && $('.seasons')) $('.seasons').scrollLeft = sx;
     onScroll();
     if (typeof syncPlayBtns === 'function' && nowId) syncPlayBtns();
+    window.ShiurimLesson?.onRoute();
     window.ShiurimCommunity?.onRoute();
     window.SHIURIM_ANALYTICS?.onRoute?.();
   }
@@ -852,6 +856,7 @@
   function bgFor(a, b) {
     const firstGen = list => list.map(t => (has(ART, t) ? ART[t] : null)).find(v => v && v.startsWith('gen:'));
     if (a === 'm') return mArt(b) || (has(sederOf, b) ? SEDER_ART[sederOf[b]] : null);
+    if (a === 's') return has(byId, b) ? artOf(byId[b]) : null;
     if (a === 'p') return has(ART, b) ? ART[b] : null;
     if (a === 'seder') return has(SEDER_ART, b) ? SEDER_ART[b] : null;
     if (a === 'book') return firstGen(has(CHUMASH, b) ? CHUMASH[b] : []);
@@ -999,15 +1004,12 @@
   }
   const npTitle = it => it.kind === 'm' ? `משנה ${it.nums.map(heb).join('–')}` : (it.iyun || seriesName(it));
   const npSub = it => it.kind === 'm' ? `${it.masechet} · פרק ${heb(it.perek)}` : it.iyun ? `עיון · ${seriesName(it)} · ${it.year}` : `${it.moed ? 'ווארט לחג' : 'ווארט על הפרשה'} · ${it.year}${it.tag ? ' · ' + it.tag : ''}`;
-  // open: לחיצה על שיעור פותחת ישר את הנגן המלא, כמו יוטיוב מיוזיק (דניאל, 30.10).
-  // בלי open (תור, בניית רשימה) — רק הסרגל הקטן.
-  function play(id, open = false) {
+  function play(id) {
     const it = byId[id]; if (!it) return;
     if (nowId === id) { toggle(); return; }
     hist.length = 0;
     userQ = userQ.filter(x => x !== id);
     nowFrom = 'direct'; nowOrigin = 'series'; contQ = contFor(it); load(it, true);
-    if (open && !building) openNP();
   }
   function load(it, autoplay) {
     if (nowId && audioLoadedId === nowId) saveProg();
@@ -1352,33 +1354,17 @@
   }, true);
   document.addEventListener('input', e => { if (e.target.id === 'bName' && building) { building.name = e.target.value; const b = $('.buildbar b'); if (b) b.textContent = building.name || 'רשימה חדשה'; } });
 
-  // תפריט "עוד" (⋮) וכפתור תגובות לכל שיעור
-  const menu = $('#menu'); let menuFor = null, menuAnchor = null;
+  // שלוש הנקודות וכפתור התגובות שבכל שיעור (lesson.js)
   document.addEventListener('click', e => {
-    const cm = e.target.closest('[data-comments]');
-    if (cm) {
-      e.preventDefault(); e.stopPropagation();
-      window.ShiurimCommunity?.openComments(cm.dataset.comments || nowId, cm);
-      return;
-    }
-    const b = e.target.closest('[data-more]');
-    if (b) {
-      e.preventDefault(); e.stopPropagation();
-      menuFor = b.dataset.more; menuAnchor = b; menu.hidden = false;
-      const r = b.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
-      menu.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.left)) + 'px';
-      menu.style.top = (r.bottom + mh + 8 > innerHeight ? r.top - mh - 6 : r.bottom + 6) + 'px';
-      menu.querySelector('button').focus();
-      return;
-    }
-    const a = e.target.closest('#menu [data-m]');
-    if (a) { const id = menuFor; menu.hidden = true; e.stopPropagation(); ({ next: playNext, queue: addToQueue, fav: saveToFav, feedback: id => window.ShiurimCommunity?.openComments(id, menuAnchor) })[a.dataset.m](id); return; }
-    if (!menu.hidden && !e.target.closest('#menu')) menu.hidden = true;
+    const cm = e.target.closest('[data-comments]'), mr = e.target.closest('[data-more]');
+    if (!cm && !mr) return;
+    e.preventDefault(); e.stopPropagation();
+    if (cm) window.ShiurimLesson.openComments(cm.dataset.comments || nowId); else window.ShiurimLesson.openMenu(mr.dataset.more, mr);
   }, true);
 
   // חיבור יצירת קשר (פרטי) ותגובות על שיעורים (ציבורי) למודול הקהילה (community.js)
-  $('#contactOpen')?.addEventListener('click', e => window.ShiurimCommunity?.openContact(e.currentTarget));
-  $$('[data-feedback]').forEach(b => b.addEventListener('click', () => window.ShiurimCommunity?.openComments(nowId, b)));
+  $('#contactOpen')?.addEventListener('click', () => navigate('#/contact'));
+  $$('[data-feedback]').forEach(b => b.addEventListener('click', () => window.ShiurimLesson.openComments(nowId)));
 
   function toggle() { if (!nowId) return; audio.paused ? audio.play().catch(() => {}) : audio.pause(); }
   function skip(s) {
@@ -1631,9 +1617,13 @@
   $('#barExpand').addEventListener('click', () => openNP());
   // הורדה: שמירה כקובץ עם שם קריא; אם הדפדפן חוסם (הרשאות הדלי) — פותח את הקובץ בלשונית חדשה
   async function download(btn) {
-    const it = byId[nowId]; if (!it) return;
-    const lbl = btn.querySelector('span'); if (btn.classList.contains('is-busy')) return;
+    const lbl = btn.querySelector('span'); if (!nowId || btn.classList.contains('is-busy')) return;
     btn.classList.add('is-busy'); lbl.textContent = 'מוריד…';
+    await saveFile(nowId);
+    btn.classList.remove('is-busy'); lbl.textContent = 'הורדה';
+  }
+  async function saveFile(id) {
+    const it = byId[id]; if (!it) return;
     try {
       const r = await fetch(it.url); if (!r.ok) throw new Error(r.status);
       const blob = await r.blob(), a = document.createElement('a');
@@ -1641,7 +1631,6 @@
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       toast('השיעור נשמר בהורדות');
     } catch { window.open(it.url, '_blank', 'noopener'); toast('הקובץ נפתח בלשונית חדשה — שם אפשר לשמור'); }
-    btn.classList.remove('is-busy'); lbl.textContent = 'הורדה';
   }
   $('#npDownload').addEventListener('click', e => download(e.currentTarget));
   $('#dock [data-act=download]').addEventListener('click', e => download(e.currentTarget));
@@ -1661,8 +1650,7 @@
   $('#npMini').addEventListener('click', () => setPane(null));
   for (const b of [$('#npTextBtn'), $('#npQueueBtn'), ...$$('.np-tabs [role=tab]')]) b.addEventListener('click', () => setPane(pane === b.dataset.pane && !b.matches('[role=tab]') ? null : b.dataset.pane));
   $('#npShare').addEventListener('click', () => {
-    const it = byId[nowId]; const url = location.origin + location.pathname + seriesHref(it);
-    (navigator.share ? navigator.share({ title: fullName(it), url }) : navigator.clipboard.writeText(url).then(() => toast('הקישור הועתק'))).catch(() => {});
+    window.ShiurimLesson.act('share', nowId);
   });
 
   // ---------- נייד: מגע כמו ספוטיפיי / אפל מיוזיק (דניאל, 15.10) ----------
@@ -1867,12 +1855,12 @@
     img.src = src;
   }
 
-  // השיעור שכבר מתנגן: כפתור עם סימן ניגון/השהיה — משהה; שורה או כרטיס — פותחים את הנגן המלא
-  // (ואם היה מושהה — ממשיכים), כמו יוטיוב מיוזיק (דניאל, 30.10)
+  // לחיצה על שיעור נכנסת לדף שלו ומנגנת, כמו ביוטיוב (דניאל, 17.12). השיעור שכבר מתנגן: כפתור עם סימן ניגון/השהיה — משהה.
+  // בזמן בניית רשימה — רק מנגנים, בלי לצאת מהדף.
   function tapPlay(p) {
     const id = p.dataset.play, isBtn = !!p.querySelector(':scope > svg > use[href="#i-play"], :scope > svg > use[href="#i-pause"]');
-    if (id === nowId && !isBtn && !building) { if (audio.paused) toggle(); openNP(); return; }
-    play(id, true);
+    if (building || (id === nowId && isBtn)) { play(id); return; }
+    window.ShiurimLesson.enter(id);
   }
   // לחיצה על כל דבר עם data-play
   document.addEventListener('click', e => {
@@ -1892,8 +1880,8 @@
     navigate(a.getAttribute('href'));
   });
   document.addEventListener('keydown', e => {
-    const fb = $('#feedback'), cm = $('#commentsLayer'), ad = $('#adminLayer');
-    if ((fb && !fb.hidden) || (cm && !cm.hidden) || (ad && !ad.hidden)) return;
+    const fb = $('#feedback'), ad = $('#adminLayer');
+    if ((fb && !fb.hidden) || (ad && !ad.hidden)) return;
     if (e.key === 'Enter' && e.target.matches('.ep')) { const at = e.target.closest('[data-lat]')?.dataset.lat; if (at) playList(at, +e.target.dataset.lk); else tapPlay(e.target); }
     if (e.key === ' ' && !e.target.matches('input, textarea, button, a, [role=button]')) { e.preventDefault(); toggle(); }
     if (e.key === 'Escape' && np.classList.contains('is-open')) closeNP();
@@ -2029,7 +2017,9 @@
   }
 
   // audio + getNowFrom — לסטטיסטיקות (analytics.js): מודדים כמה נשמע בפועל ומאיפה הופעל השיעור
-  window.SHIURIM_APP = { items, byId, fullName, seriesName, epName, seriesHref, toast, artOf, IMG, getNowId: () => nowId, audio, getNowFrom: () => nowFrom, navigate, pushOverlay, popOverlay };
+  window.SHIURIM_APP = { items, byId, fullName, seriesName, epName, seriesHref, toast, artOf, IMG, getNowId: () => nowId, audio, getNowFrom: () => nowFrom, navigate, pushOverlay, popOverlay,
+    isBuilding: () => !!building, play, playNext, addToQueue, saveToFav, saveLists, saveFile, lists: () => lists, sefariaPerek, rel };
+  window.ShiurimLesson.init(window.SHIURIM_APP);
   window.ShiurimCommunity?.init(window.SHIURIM_APP);
   initNavState();
   sideList();
