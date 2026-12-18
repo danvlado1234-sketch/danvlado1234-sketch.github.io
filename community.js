@@ -2165,13 +2165,11 @@
     if (!create) return null;
     k = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     try { localStorage.setItem(INBOX_KEY, k); } catch { return null; }
-    if (inboxBtn) inboxBtn.hidden = false;
     return k;
   }
 
   const inboxBtn = $('#inboxOpen'), inboxBadge = $('#inboxBadge');
-  // הפעמון מופיע רק למי שכתב כאן משהו (או נכנס לחשבון): לפני כן אין מה לחכות לו בתיבה
-  const showBell = () => { if (inboxBtn && (account || inboxKey() || loadMyTickets().length)) inboxBtn.hidden = false; };
+  // הפעמון מוצג תמיד (דניאל, 18.12: "שיופיע תמיד")
   let inboxAt = 0, inboxBusy = null;
   function setInboxBadge(n) {
     if (!inboxBadge) return;
@@ -2188,7 +2186,6 @@
   }
   // בעליית האתר, כשחוזרים אליו, וכל חמש דקות כשהוא פתוח. הודעה קטנה רק על מה שעוד לא הודענו עליו
   async function refreshInbox(force) {
-    showBell();
     if (LOCAL_MODE || (!force && (document.hidden || Date.now() - inboxAt < 60000))) return;
     inboxAt = Date.now();
     inboxBusy ||= (async () => {
