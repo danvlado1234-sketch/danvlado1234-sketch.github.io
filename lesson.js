@@ -136,7 +136,7 @@
     const m = S.get('mailAsk', {});
     return !m.joined && !(Date.now() - m.closed < 30 * DAY) && !(Date.now() - m.shown < DAY) && !inv && !mn && app.audio.paused
       && !app.isBuilding() && !$('#np').classList.contains('is-open') && !document.body.classList.contains('feedback-open') && !$('.ios-bg')
-      && !/^#\/(contact|admin)/.test(location.hash) && !document.activeElement?.matches('input, textarea') && !$('.yt-new.is-on') && !document.hidden && !C()?.isTeam();
+      && !/^#\/(contact|inbox|admin)/.test(location.hash) && !document.activeElement?.matches('input, textarea') && !$('.yt-new.is-on') && !document.hidden && !C()?.isTeam();
   }
   const mark = o => S.set('mailAsk', { ...S.get('mailAsk', {}), ...o });
   function invite() {
@@ -173,7 +173,7 @@
       setTimeout(tick, 40000);
     },
     page, openComments, openMenu, act, href, ic, esc, el, name,
-    onRoute() { shutMenu(); if (/^#\/contact/.test(location.hash)) hideInvite(); mount(); },
+    onRoute() { shutMenu(); if (/^#\/(contact|inbox)/.test(location.hash)) hideInvite(); mount(); },
     joinedMail() { mark({ joined: true }); }, // ההזמנה נשארת פתוחה כדי להראות שההרשמה נקלטה
   };
 })();

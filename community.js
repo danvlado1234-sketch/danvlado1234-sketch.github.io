@@ -109,7 +109,7 @@
         finished = true;
         clearTimeout(timer);
         clearTimeout(hintTimer);
-        if (widget !== undefined) window.turnstile.remove(widget);
+        if (widget !== undefined) { try { window.turnstile.remove(widget); } catch {} }
         holder.remove();
         error ? reject(new Error(error)) : resolve(token);
       };
@@ -479,7 +479,8 @@
   // התגובות שבאתר, ועליהן מה שהכותב שלח מהמכשיר הזה ועוד מחכה
   function viewOf(id) {
     const items = (threads.get(id)?.items || []).map((c) => ({ ...c, replies: [...(c.replies || [])] }));
-    const mine = myPending().filter((c) => c.media === id).map((c) => ({ ...c, mine: true, replies: [] }));
+    const live = new Set(items.flatMap((c) => [c.id, ...(c.replies || []).map((r) => r.id)]));
+    const mine = myPending().filter((c) => c.media === id && !live.has(c.id)).map((c) => ({ ...c, mine: true, replies: [] }));
     for (const c of mine) if (c.parent_id) items.find((x) => x.id === c.parent_id)?.replies.push(c);
     items.splice(items[0]?.pinned ? 1 : 0, 0, ...mine.filter((c) => !c.parent_id));
     return items;
@@ -516,12 +517,17 @@
     if (!media || !id) return;
     seekTo = { media, id };
     if (root) unfolded.add(root);
-    setTimeout(() => draw(media), 0); // אם התגובות כבר מוצגות
+    setTimeout(() => {
+      const box = $$('.yt').find((v) => v.dataset.for === media);
+      if (!box) return;
+      draw(media);
+      if (seekTo && seekTo.media === media && !threads.get(media)?.loading) loadThread(media);
+    }, 0); // אם התגובות כבר מוצגות
   }
   function seek(id, list) {
     if (!seekTo || seekTo.media !== id) return;
     const node = $$('.yt-c', list).find((n) => n.dataset.c === seekTo.id);
-    if (!node) { if (threads.get(id)?.items) seekTo = null; return; } // אולי בעמוד קודם של התגובות
+    if (!node) { if (threads.get(id)?.items && !threads.get(id)?.loading) seekTo = null; return; } // אולי בעמוד קודם של התגובות
     seekTo = null;
     node.classList.add('is-seek');
     setTimeout(() => node.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }), 80);
@@ -563,6 +569,7 @@
     threads.set(id, state);
     const seq = ++state.seq, cursor = older ? state.next : null;
     state.error = '';
+    state.loading = true;
     state.more = older;
     draw(id);
     try {
@@ -576,7 +583,7 @@
         state.paged = true;
       } else if (state.paged && data?.next_cursor) {
         // רענון אחרי שנטענו עמודים קודמים: שומרים אותם מתחת לעמוד הראשון החדש
-        state.items = [...got, ...state.items.filter((c) => !ids.has(c.id) && !c.pinned && c.created_at < last)];
+        state.items = [...got, ...state.items.filter((c) => !ids.has(c.id) && !c.pinned && c.created_at <= last)];
       } else {
         state.items = got;
         state.next = data?.next_cursor || null;
@@ -590,6 +597,7 @@
       if (state.items) app?.toast?.(err.message); // יש מה להציג: לא מוחקים אותו בגלל תקלת רשת
       else state.error = err.message || 'לא ניתן לטעון תגובות כרגע.';
     }
+    state.loading = false;
     state.more = false;
     draw(id);
   }
@@ -612,7 +620,7 @@
     const fail = (message) => { error.textContent = message; error.hidden = !message; };
     const askName = (value = '') => { who.innerHTML = `<input class="yt-name" maxlength="60" autocomplete="name" aria-label="השם שלכם" placeholder="השם שלכם" value="${esc(value)}">`; };
     const showName = () => {
-      const team = teamName(), name = team || authorName();
+      const team = teamName(), name = team || authorName() || account?.name || '';
       if (!team && $('.yt-name', who)?.value.trim()) return; // באמצע הקלדת השם
       if (!name) { askName(); return; }
       who.innerHTML = `<span>בשם <b>${esc(name)}</b></span>${team ? '' : '<button type="button">שינוי</button>'}`;
@@ -624,7 +632,7 @@
 
     text.addEventListener('focus', () => { form.classList.add('is-on'); preloadTurnstile(); });
     text.addEventListener('input', () => { drafts.set(key, text.value); sendKey = newUuid(); fit(); });
-    who.addEventListener('input', () => { sendKey = newUuid(); $('input', who).classList.remove('is-missing'); });
+    who.addEventListener('input', () => { sendKey = newUuid(); $('input', who)?.classList.remove('is-missing'); });
     text.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
       if (e.key === 'Escape') { e.stopPropagation(); if (!text.value.trim()) $('[data-no]', form).click(); }
@@ -645,7 +653,7 @@
       if (sending) return;
       const body = text.value.trim(), input = $('input', who), team = teamName();
       if (!body) { text.focus(); return; }
-      const name = team || (input ? input.value.trim() : authorName());
+      const name = team || (input ? input.value.trim() : authorName() || account?.name || '');
       if (name.length < 2) {
         if (!input) askName(name);
         const field = $('input', who);
@@ -662,12 +670,13 @@
       fit();
       try {
         const lessonId = await resolveLessonId(id);
-        const res = await apiFetch('/v1/comments', {
+        const token = await makeChallengeToken('comment_create', form), signed = !team && Boolean(account);
+        const res = await (signed ? accountFetch : apiFetch)('/v1/comments', {
           method: 'POST',
           headers: { ...(team ? getAdminHeaders() : {}), 'Idempotency-Key': sendKey },
           body: {
             lesson_id: lessonId, parent_id: reply?.root || null, display_name: name, body,
-            publish_immediately: Boolean(team), challenge_token: await makeChallengeToken('comment_create', form), owner_key: inboxKey(true),
+            publish_immediately: Boolean(team), challenge_token: token, owner_key: inboxKey(true),
           },
         });
         drafts.delete(key);
@@ -808,7 +817,7 @@
     try {
       await apiFetch(`/v1/admin/comments/${encodeURIComponent(c.id)}/pin`, { method: 'POST', headers: getAdminHeaders(), body: { pinned: !c.pinned, expected_version: c.version } });
       app?.toast?.(c.pinned ? 'הנעיצה בוטלה' : 'התגובה נעוצה בראש הרשימה');
-      threads.get(id).paged = false;
+      if (threads.get(id)) threads.get(id).paged = false;
       await loadThread(id);
     } catch (err) {
       app?.toast?.(err.message);
@@ -910,10 +919,12 @@
   }
 
   async function accountFetch(path, opts = {}) {
+    const token = account?.token;
+    if (!token) throw Object.assign(new Error('החיבור לחשבון נגמר. אפשר להיכנס שוב, או להמשיך בלי חשבון.'), { status: 401 });
     try {
-      return await apiFetch(path, { ...opts, headers: { ...opts.headers, Authorization: `Bearer ${account.token}` } });
+      return await apiFetch(path, { ...opts, headers: { ...opts.headers, Authorization: `Bearer ${token}` } });
     } catch (err) {
-      if (err.status === 401) setAccount(null); // פג, או שהחשבון נמחק במכשיר אחר
+      if (err.status === 401 && account?.token === token) setAccount(null); // פג, או שהחשבון נמחק במכשיר אחר
       throw err;
     }
   }
@@ -941,7 +952,8 @@
       box.innerHTML = `<p>מחוברים בתור <b>${esc(account.name || account.email)}</b>${account.name ? `<small dir="ltr">${esc(account.email)}</small>` : ''}</p>
         <div class="ct-ua"><button type="button" data-out>יציאה</button><button type="button" data-del>מחיקת החשבון</button></div><p class="yt-err" role="alert" hidden></p>`;
       $('[data-out]', box).addEventListener('click', () => {
-        apiFetch('/v1/account/session', { method: 'DELETE', headers: { Authorization: `Bearer ${account.token}` } }).catch(() => {});
+        const token = account?.token;
+        if (token) apiFetch('/v1/account/session', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
         window.google?.accounts?.id?.disableAutoSelect?.();
         setAccount(null);
         changed();
@@ -993,6 +1005,7 @@
   }
 
   function setReplyBadge(n) {
+    if (!contactReplyBadge) return;
     contactReplyBadge.textContent = String(n);
     contactReplyBadge.hidden = n <= 0;
     $('#contactOpen')?.setAttribute('aria-label', n > 0 ? 'יצירת קשר, יש תשובה לפנייה שלכם' : 'יצירת קשר');
@@ -1001,23 +1014,6 @@
   async function lookupTickets(references, seen) {
     const res = await apiFetch('/v1/tickets/lookup', { method: 'POST', body: { references, seen } });
     return res?.items || [];
-  }
-
-  // בעליית האתר: רק מי ששלח פנייה מהמכשיר הזה בודק אם ענו לו
-  async function checkMyReplies() {
-    if (account) {
-      try { setReplyBadge((await accountFetch('/v1/account/tickets', { method: 'POST', body: {} })).items.filter((x) => x.unseen).length); } catch {}
-      return;
-    }
-    const mine = loadMyTickets();
-    if (!mine.length) return;
-    try {
-      const items = await lookupTickets(mine.map((t) => t.reference), false);
-      const seen = new Map(mine.map((t) => [t.reference, t.seen]));
-      setReplyBadge(items.filter((x) => x.reply_body && x.replied_at !== seen.get(x.reference)).length);
-    } catch {
-      // תקלת רשת: ננסה שוב בביקור הבא
-    }
   }
 
   function renderMyTickets(box, items) {
@@ -1053,8 +1049,10 @@
   async function showMyTickets(box) {
     if (account) {
       try {
-        renderMyTickets(box, (await accountFetch('/v1/account/tickets', { method: 'POST', body: { seen: true } })).items);
+        const items = (await accountFetch('/v1/account/tickets', { method: 'POST', body: { seen: true } })).items;
+        renderMyTickets(box, items);
         setReplyBadge(0);
+        if (items.some((x) => x.unseen)) { inboxAt = 0; refreshInbox(true); }
       } catch {
         // בלי רשת: ננסה שוב בפתיחה הבאה
       }
@@ -1068,6 +1066,7 @@
       const replied = new Map(items.filter((x) => x.reply_body).map((x) => [x.reference, x.replied_at]));
       saveMyTickets(loadMyTickets().map((t) => (replied.has(t.reference) ? { ...t, seen: replied.get(t.reference) } : t)));
       setReplyBadge(0);
+      if (replied.size) { inboxAt = 0; refreshInbox(true); }
     } catch {
       // בלי רשת: הטופס עדיין נגיש, והתשובות ייטענו בפתיחה הבאה
     }
@@ -1369,9 +1368,9 @@
   }
 
   function adminVisible() {
-    const q = admQuery.value.trim();
+    const q = admQuery.value.trim().toLowerCase();
     const list = (adminItems || []).filter(isAdminRow).filter((x) => (q
-      ? [adminName(x), x.body, adminTopic(x), x.contact, x.contact_if_provided].filter(Boolean).join(' ').includes(q)
+      ? [adminName(x), x.body, x.reply_body, adminTopic(x), x.contact, x.contact_if_provided, x.account_email, x.reference].filter(Boolean).join(' ').toLowerCase().includes(q)
       : adminGroup(x) === adminView && ADMIN_KINDS[adminKind][1](x)));
     return adminPrefs().oldFirst ? list.reverse() : list;
   }
@@ -1553,10 +1552,10 @@
 
   // התשובה נשמרת באתר, והפונה רואה אותה תחת "הפניות שלי" במכשיר שממנו כתב. מייל, וואטסאפ וחיוג הם קישורים שדניאל פותח בעצמו.
   function ticketNote(x) {
+    if (x.no_reply && !x.reply_body) return ['info', 'כתבו שלא צריך לחזור אליהם.'];
     if (x.account_id && !x.reply_seen_at) return x.reply_body ? ['clock', 'התשובה מחכה בחשבון שלהם באתר. עוד לא ראו אותה.'] : ['info', 'התשובה תופיע בחשבון שלהם באתר, בכל מכשיר.'];
     if (x.reply_body && x.reply_seen_at) return ['check', 'ראו את התשובה באתר.'];
     if (x.site_reply) return x.reply_body ? ['clock', 'התשובה מחכה באתר, תחת "הפניות שלי". עוד לא ראו אותה.'] : ['info', 'התשובה תופיע אצלם באתר, תחת "הפניות שלי".'];
-    if (x.no_reply) return ['info', 'כתבו שלא צריך לחזור אליהם.'];
     return ['info', contactChannel(x.contact) ? 'התשובה לא תופיע אצלם באתר. אפשר לחזור ישירות, לפי הפרטים.' : 'לא השאירו פרטים, והתשובה לא תופיע אצלם באתר.', true];
   }
 
@@ -1921,7 +1920,7 @@
         adminFailure = null;
         renderAdmin();
         if (adminLayer.hidden) app?.toast?.(`לא נשמר: ${text}`);
-        else showAdminToast(`לא נשמר: ${text}`, adminFind(key) ? 'לפתוח' : '', () => { admQuery.value = ''; admSearch.hidden = true; adminKind = 'all'; adminView = adminGroup(adminFind(key)); openAdminItem(key); }, 12000);
+        else showAdminToast(`לא נשמר: ${text}`, adminFind(key) ? 'לפתוח' : '', () => { const item = adminFind(key); if (!item) return; admQuery.value = ''; admSearch.hidden = true; adminKind = 'all'; adminView = adminGroup(item); openAdminItem(key); }, 12000);
       }
     });
   }
@@ -2232,10 +2231,15 @@
     if ((await Notification.requestPermission()) !== 'granted') return false;
     const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('הדפדפן לא הכין את ההתראות. כדאי לרענן את הדף ולנסות שוב.')), 10000))]);
     const want = keyBytes(vapid);
-    let sub = await reg.pushManager.getSubscription();
+    let sub = await reg.pushManager.getSubscription(), created = false;
     if (sub && sub.options?.applicationServerKey && !sameKey(sub.options.applicationServerKey, want)) { await sub.unsubscribe(); sub = null; }
-    sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
-    await savePush(sub);
+    if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }); created = true; }
+    try {
+      await savePush(sub);
+    } catch (error) {
+      if (created) await sub.unsubscribe().catch(() => {});
+      throw error;
+    }
     return true;
   }
   async function disablePush() {
@@ -2280,12 +2284,14 @@
     const err = $('.yt-err', box);
     $('[data-on]', box)?.addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
+      let errMsg = '';
       try {
         if (await enablePush()) app?.toast?.('ההתראות הופעלו');
       } catch (error) {
-        say(err, error.status ? error.message : error.message?.match(/[א-ת]/) ? error.message : 'לא הצלחנו להפעיל התראות בדפדפן הזה.');
+        errMsg = error.status ? error.message : error.message?.match(/[א-ת]/) ? error.message : 'לא הצלחנו להפעיל התראות בדפדפן הזה.';
+        say(err, errMsg);
       }
-      renderPush(box).then(() => { if (!err.hidden) say($('.yt-err', box), err.textContent); });
+      renderPush(box).then(() => { const p = $('.yt-err', box); if (errMsg && p) say(p, errMsg); });
     });
     $('[data-off]', box)?.addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
@@ -2326,6 +2332,8 @@
       if (!list.isConnected) return;
       list.innerHTML = `<li class="inb-none" role="alert">${esc(err.message)} <button type="button" class="yt-btn is-soft">לנסות שוב</button></li>`;
       $('button', list).addEventListener('click', again);
+    }).finally(() => {
+      if (page.isConnected) renderAccount($('.inb-u', page), again);
     });
     list.addEventListener('click', (e) => {
       const a = e.target.closest('a[data-seek]');
@@ -2335,7 +2343,6 @@
       window.ShiurimLesson.openComments(a.dataset.media);
     });
     renderPush($('.inb-push', page));
-    renderAccount($('.inb-u', page), again);
   }
 
   // פתיחה מההתראה: מהתיבה, מהודעה של sw.js כשהאתר פתוח, או מכתובת ?seek= כשהוא נפתח מחדש
@@ -2390,7 +2397,11 @@
     } else if (q.get('seek')) {
       const focus = q.get('seek'), root = q.get('thread');
       try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {}
-      setTimeout(() => openFromPush(location.href, focus, root), 80);
+      const m = location.hash.match(/^#\/s\/(.+)$/);
+      let media = null;
+      try { media = m && decodeURIComponent(m[1]); } catch {}
+      if (media && app?.byId?.[media]) seekComment(media, focus, root);
+      else setTimeout(() => openFromPush(location.href, focus, root), 80);
     } else if (q.get('open_comments')) {
       setTimeout(() => window.ShiurimLesson.openComments(q.get('open_comments')), 80);
     } else if (q.has('subscribe')) {

@@ -100,7 +100,7 @@ self.addEventListener('notificationclick', (e) => {
   const { url = '/#/inbox', focus = null, root = null } = e.notification.data || {};
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const win = wins.find(c => new URL(c.url).origin === self.location.origin && !new URL(c.url).pathname.startsWith('/manage'));
+    const win = wins.find(c => { const u = new URL(c.url); return u.origin === self.location.origin && (u.pathname === '/' || u.pathname === '/index.html'); });
     if (win) {
       await win.focus();
       win.postMessage({ type: 'shiurim-open', url, focus, root });
