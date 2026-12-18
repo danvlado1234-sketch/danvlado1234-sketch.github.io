@@ -14,6 +14,12 @@
     dl: 'M12 3v12M7 10.5l5 5 5-5M4.5 20.5h15', share: 'M12 15V3M7.5 7 12 2.8 16.5 7M5 12v8.5h14V12', file: 'M14 3H6v18h12V7ZM14 3v4h4M9 12h6M9 16h6',
     chat: 'M20.5 11.5a8 8 0 0 1-11.7 7.1L3.5 20.5l1.9-5.3a8 8 0 1 1 15.1-3.7Z', pin: 'M12 17v5M9 3h6l-1 7 4 3v3H6v-3l4-3-1-7Z',
     like: 'M7 10v11M15 5.9 14 10h5.8a2 2 0 0 1 2 2.6l-2.4 7a2 2 0 0 1-1.9 1.4H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L12 2a3.1 3.1 0 0 1 3 3.9Z',
+    send: 'M12 19V5m0 0-6 6m6-6 6 6',
+    bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9m4.3 13a1.94 1.94 0 0 0 3.4 0',
+    trash: 'M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+    flag: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1Zm0 7v-7',
+    edit: 'M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z',
+    mail: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5Zm1-.5 8 6 8-6',
   };
   const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
   const S = {
@@ -136,7 +142,7 @@
     const m = S.get('mailAsk', {});
     return !m.joined && !(Date.now() - m.closed < 30 * DAY) && !(Date.now() - m.shown < DAY) && !inv && !mn && app.audio.paused
       && !app.isBuilding() && !$('#np').classList.contains('is-open') && !document.body.classList.contains('feedback-open') && !$('.ios-bg')
-      && !/^#\/(contact|inbox|admin)/.test(location.hash) && !document.activeElement?.matches('input, textarea') && !$('.yt-new.is-on') && !document.hidden && !C()?.isTeam();
+      && !/^#\/(contact|inbox|admin)/.test(location.hash) && !document.activeElement?.matches('input, textarea') && !$('.yt-new.is-on, .yt-dock') && !document.hidden && !C()?.isTeam();
   }
   const mark = o => S.set('mailAsk', { ...S.get('mailAsk', {}), ...o });
   function invite() {
