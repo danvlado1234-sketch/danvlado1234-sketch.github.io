@@ -1069,9 +1069,9 @@
   // ---------- 3. יצירת קשר: דף באתר (#/contact), והרשמה לרשימת התפוצה ----------
 
   const TOPICS = {
-    bug: ['משהו לא עובד', 'מה קרה, ובאיזה שיעור?', 'הדיווח שלכם'],
-    improvement: ['יש לי הצעה', 'מה היה עוזר לכם?', 'ההצעה שלכם'],
-    question: ['שאלה אחרת', 'מה תרצו לשאול?', 'השאלה שלכם'],
+    bug: ['משהו לא עובד', 'מה קרה, ובאיזה שיעור?', 'דיווח על תקלה', 'alert', 'תקלה בשיעור או באתר'],
+    improvement: ['יש לי הצעה', 'מה היה עוזר לכם?', 'הצעה לשיפור', 'spark', 'רעיון לשיפור החוויה'],
+    question: ['שאלה אחרת', 'מה תרצו לשאול?', 'שאלה לצוות', 'chat', 'פנייה כללית לצוות'],
   };
   const SESS_TICKET = 'shiurim.ticketDraft';
   const ticketDraft = (() => {
@@ -1080,7 +1080,7 @@
   })();
   const saveTicketDraft = () => { try { sessionStorage.setItem(SESS_TICKET, JSON.stringify(ticketDraft)); } catch {} };
   let ticketKey = newUuid(); // אותה פנייה שנשלחת שוב אחרי נפילת רשת לא נרשמת פעמיים
-  let wantMail = false;
+  let wantMail = false, wantTickets = false;
   const say = (node, message) => { node.textContent = message; node.hidden = !message; };
 
   const EMAIL_OK = /^[^\s@<>"'(),;:\\[\]]+@[^\s@<>"'(),;:\\[\]]+\.[^\s@<>"'(),;:\\[\]]{2,}$/;
@@ -1156,14 +1156,26 @@
     return googleScript;
   }
 
-  // מחוברים: שם ויציאה. לא מחוברים: כפתור של Google. אם Google חסומה או לא הוגדרה, השורה פשוט לא מופיעה.
-  async function renderAccount(box, changed) {
+  // מחוברים: שם ויציאה. לא מחוברים: כפתור של Google. אם Google חסומה או לא הוגדרה, השורה פשוט לא מופיעה (או נשארת ככרטיס פרופיל).
+  async function renderAccount(box, changed, opts = {}) {
+    const profile = opts.profile === true;
     const say2 = (text) => { const p = $('.yt-err', box); if (p) say(p, text); };
     box.classList.toggle('is-in', Boolean(account));
     if (account) {
       box.hidden = false;
-      box.innerHTML = `<p>מחוברים בתור <b>${esc(account.name || account.email)}</b>${account.name ? `<small dir="ltr">${esc(account.email)}</small>` : ''}</p>
-        <div class="ct-ua"><button type="button" data-out>יציאה</button><button type="button" data-del>מחיקת החשבון</button></div><p class="yt-err" role="alert" hidden></p>`;
+      if (profile) {
+        box.innerHTML = `<div class="ct-prof-row">
+          <div class="ct-prof-av is-in">${face(account.name || account.email, true)}</div>
+          <div class="ct-prof-id">
+            <div class="ct-prof-name"><h2>${esc(account.name || account.email)}</h2><span class="ct-sync-pill">${ic('check')}מסונכרן בכל המכשירים</span></div>
+            ${account.name ? `<p class="ct-prof-sub" dir="ltr">${esc(account.email)}</p>` : ''}
+          </div>
+          <div class="ct-ua"><button type="button" data-out>יציאה</button><button type="button" data-del>מחיקת חשבון</button></div>
+        </div><p class="yt-err" role="alert" hidden></p>`;
+      } else {
+        box.innerHTML = `<p>מחוברים בתור <b>${esc(account.name || account.email)}</b>${account.name ? `<small dir="ltr">${esc(account.email)}</small>` : ''}</p>
+          <div class="ct-ua"><button type="button" data-out>יציאה</button><button type="button" data-del>מחיקת החשבון</button></div><p class="yt-err" role="alert" hidden></p>`;
+      }
       $('[data-out]', box).addEventListener('click', () => {
         const token = account?.token;
         if (token) apiFetch('/v1/account/session', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
@@ -1190,14 +1202,33 @@
       });
       return;
     }
-    box.hidden = true;
-    box.replaceChildren();
+    if (profile) {
+      const guestName = authorName();
+      box.hidden = false;
+      box.innerHTML = `<div class="ct-prof-row">
+        <div class="ct-prof-av">${face(guestName, true)}</div>
+        <div class="ct-prof-id">
+          <div class="ct-prof-name"><h2>${guestName ? `שלום, ${esc(guestName)}` : 'האזור האישי שלך'}</h2></div>
+          <p class="ct-prof-sub">התגובות והפניות שלך נשמרות בדפדפן הזה. אפשר להתחבר עם Google כדי לסנכרן הכול בכל מכשיר.</p>
+        </div>
+        <div class="ct-g" hidden></div>
+      </div><p class="yt-err" role="alert" hidden></p>`;
+    } else {
+      box.hidden = true;
+      box.replaceChildren();
+    }
     if (location.pathname.startsWith('/manage')) return;
     const id = (await ensureConfig())?.google_client_id;
     if (!id || account || !box.isConnected) return;
     try { await loadGoogle(); } catch { return; }
     if (account || !box.isConnected) return;
-    box.innerHTML = '<p>רוצים לראות את התשובות בכל מכשיר? אפשר להיכנס עם Google. לא חובה.</p><div class="ct-g"></div><p class="yt-err" role="alert" hidden></p>';
+    if (!profile) {
+      box.innerHTML = '<p>רוצים לראות את התשובות בכל מכשיר? אפשר להיכנס עם Google. לא חובה.</p><div class="ct-g"></div><p class="yt-err" role="alert" hidden></p>';
+      box.hidden = false;
+    }
+    const gSlot = $('.ct-g', box);
+    if (!gSlot) return;
+    gSlot.hidden = false;
     window.google.accounts.id.initialize({
       client_id: id, ux_mode: 'popup', auto_select: false,
       callback: async ({ credential }) => {
@@ -1205,6 +1236,7 @@
         try {
           const res = await apiFetch('/v1/account/session', { method: 'POST', body: { credential, references: loadMyTickets().map((t) => t.reference), owner_key: inboxKey() } });
           setAccount({ token: res.token, name: res.account.name, email: res.account.email });
+          if (res.account?.name) saveAuthor(res.account.name);
           saveMyTickets([]); // מעכשיו הן בחשבון
           changed();
           signedChange();
@@ -1213,8 +1245,7 @@
         }
       },
     });
-    window.google.accounts.id.renderButton($('.ct-g', box), { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'he' });
-    box.hidden = false;
+    window.google.accounts.id.renderButton(gSlot, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'he' });
   }
 
   function setReplyBadge(n) {
@@ -1229,80 +1260,309 @@
     return res?.items || [];
   }
 
-  function renderMyTickets(box, items) {
-    box.hidden = !items.length;
-    const mine = new Map(loadMyTickets().map((t) => [t.reference, t.text]));
-    box.replaceChildren(el('<h2>הפניות שלי</h2>'), ...[...items].sort((a, b) => Boolean(b.reply_body) - Boolean(a.reply_body)).map((item) => {
-      const wrote = item.body || mine.get(item.reference) || `${(TOPICS[item.topic || item.category] || TOPICS.question)[2]}`;
-      const card = el(`<article class="ct-t${item.reply_body ? ' is-answered' : ''}" data-reference="${esc(item.reference)}">
-        <header><b>כתבתם</b><small>${esc(ago(item.created_at))}</small>
-        ${item.body ? '' : `<button type="button" class="yt-x" aria-label="הסרת הפנייה מהמכשיר הזה" title="הסרה מהמכשיר הזה">${ic('x')}</button>`}</header>
-        <p dir="auto">${esc(wrote)}</p>
-        ${item.reply_body ? `<div class="ct-r"><header><b>התשובה</b><small>${esc(ago(item.replied_at))}</small></header><p dir="auto">${esc(item.reply_body)}</p></div>` : '<p class="ct-w">עוד לא נכתבה תשובה.</p>'}</article>`);
-      $('.yt-x', card)?.addEventListener('click', () => {
-        saveMyTickets(loadMyTickets().filter((t) => t.reference !== item.reference));
-        card.remove();
-        box.hidden = !$('.ct-t', box);
-      });
-      return card;
-    }));
-    const old = $$('.ct-t', box).slice(3); // הטופס נשאר קרוב: רק שלוש מוצגות
-    if (old.length) {
-      for (const card of old) card.hidden = true;
-      const more = el(`<button type="button" class="yt-btn is-quiet">עוד ${old.length === 1 ? 'פנייה אחת' : `${old.length} פניות`}</button>`);
-      more.addEventListener('click', () => {
-        for (const card of old) card.hidden = false;
-        more.remove();
-        old[0].scrollIntoView({ block: 'nearest' });
-      });
-      box.append(more);
-    }
+  // ---- הפורטל האישי המאוחד: פרופיל, עדכונים, תגובות, פניות ויצירת קשר (#/inbox ו-#/contact) ----
+
+  function ticketCardHtml(item, localTextMap) {
+    const tKey = item.topic || item.category;
+    const meta = TOPICS[tKey] || TOPICS.question;
+    const wrote = item.body || localTextMap.get(item.reference) || meta[2];
+    const answered = Boolean(item.reply_body);
+    const badge = answered ? '<span class="inb-st is-ok">נענתה</span>' : '<span class="inb-st is-wait">בטיפול</span>';
+    return `<article class="ct-tk${answered ? ' is-answered' : ''}" data-reference="${esc(item.reference)}">
+      <header class="ct-tk-h">
+        <span class="ct-tk-ic${answered ? ' is-ok' : ''}" aria-hidden="true">${ic(meta[3])}</span>
+        <div class="ct-tk-meta">
+          <div class="ct-tk-top"><b>${esc(meta[2])}</b>${badge}</div>
+          <small><time datetime="${esc(item.created_at)}">${esc(ago(item.created_at))}</time></small>
+        </div>
+      </header>
+      <p class="ct-tk-msg" dir="auto">${esc(wrote)}</p>
+      ${answered
+        ? `<div class="ct-tk-ans"><header><span class="ct-tk-team">${ic('check')}צוות האתר</span><small><time datetime="${esc(item.replied_at)}">${esc(ago(item.replied_at))}</time></small></header><p dir="auto">${esc(item.reply_body)}</p></div>`
+        : '<p class="ct-tk-wait"><i aria-hidden="true"></i>ממתין למענה מצוות האתר — כשנענה תקבלו עדכון כאן ובפעמון.</p>'}
+    </article>`;
   }
 
-  async function showMyTickets(box) {
-    if (account) {
-      try {
-        const items = (await accountFetch('/v1/account/tickets', { method: 'POST', body: { seen: true } })).items;
-        renderMyTickets(box, items);
-        setReplyBadge(0);
-        if (items.some((x) => x.unseen)) { inboxAt = 0; refreshInbox(true); }
-      } catch {
-        // בלי רשת: ננסה שוב בפתיחה הבאה
+  function mountPersonalHub(host, initialTab = 'new', opts = {}) {
+    let tab = initialTab;
+    const focusMailOnLoad = opts.focusMailOnLoad === true;
+    let updFilter = 'all', cmtFilter = 'all', tktFilter = 'all', ticketLimit = 6;
+    let loaded = false, loadErr = '', unreadUpdates = 0, unreadTickets = 0;
+    let hubData = { items: [], mine: { comments: [], tickets: [] } };
+
+    const page = el(`<div class="ct inb-hub" data-hub-tab="${esc(tab)}">
+      <div class="ct-head">
+        <h1 class="page-title">האזור האישי</h1>
+        <div class="inb-push-ctl" hidden></div>
+      </div>
+
+      <section class="ct-profile" aria-label="הפרופיל האישי">
+        <div class="ct-u"></div>
+        <div class="inb-info" hidden></div>
+        <div class="ct-stats">
+          <button type="button" class="ct-stat is-upd" data-ctab="updates"><b data-st-upd>0</b><span>עדכונים</span></button>
+          <button type="button" class="ct-stat" data-ctab="comments"><b data-st-cmt>0</b><span>תגובות</span></button>
+          <button type="button" class="ct-stat is-ok" data-go-tickets="all"><b data-st-tkt>0</b><span>פניות</span></button>
+          <button type="button" class="ct-new-pill" data-go-new>${ic('plus')}<span>פנייה חדשה</span></button>
+        </div>
+      </section>
+
+      <section class="ct-portal">
+        <nav class="ct-tabs" role="tablist" aria-label="ניווט האזור האישי">
+          <button type="button" role="tab" data-ctab="updates" aria-selected="false">${ic('bell')}<span>עדכונים</span><em class="ct-cnt" data-b-upd hidden>0</em></button>
+          <button type="button" role="tab" data-ctab="comments" aria-selected="false">${ic('chat')}<span>תגובות</span><em class="ct-cnt" data-b-cmt hidden>0</em></button>
+          <button type="button" role="tab" data-ctab="tickets" aria-selected="false">${ic('mail')}<span>פניות</span><em class="ct-cnt" data-b-tkt hidden>0</em></button>
+          <button type="button" role="tab" data-ctab="new" aria-selected="false">${ic('plus')}<span>פנייה חדשה</span></button>
+        </nav>
+
+        <div class="ct-panel" data-cpanel="updates" role="tabpanel" hidden>
+          <div class="inb-chips" data-upd-chips role="group" aria-label="סינון עדכונים" hidden></div>
+          <div class="inb-body" data-upd-body aria-live="polite"><p class="inb-none" role="status">טוען…</p></div>
+        </div>
+
+        <div class="ct-panel" data-cpanel="comments" role="tabpanel" hidden>
+          <div class="inb-chips" data-cmt-chips role="group" aria-label="סינון תגובות" hidden></div>
+          <div class="inb-body" data-cmt-body aria-live="polite"><p class="inb-none" role="status">טוען…</p></div>
+        </div>
+
+        <div class="ct-panel" data-cpanel="tickets" role="tabpanel" hidden>
+          <div class="ct-tbar">
+            <div class="ct-flt" role="group" aria-label="סינון פניות">
+              <button type="button" data-tflt="all" aria-pressed="true">הכול</button>
+              <button type="button" data-tflt="answered" aria-pressed="false">נענו</button>
+              <button type="button" data-tflt="open" aria-pressed="false">בטיפול</button>
+            </div>
+            <button type="button" class="yt-btn is-main ct-new-btn" data-go-new>${ic('plus')}<span>פנייה חדשה</span></button>
+          </div>
+          <div class="ct-tk-body" aria-live="polite"><p class="inb-none" role="status">טוען פניות…</p></div>
+        </div>
+
+        <div class="ct-panel" data-cpanel="new" role="tabpanel" hidden>
+          <div class="ct-panel-head">
+            <h2>שליחת פנייה לצוות האתר</h2>
+            <p class="ct-sub">רק צוות האתר רואה את ההודעה. התשובה תופיע אצלכם בלשונית "פניות" וב"עדכונים".</p>
+          </div>
+          <div class="ct-done" role="status" hidden></div>
+          <form class="ct-f" novalidate>
+            <div class="ct-topics" role="group" aria-label="נושא הפנייה">${Object.entries(TOPICS).map(([k, [name, , , icon, hint]]) =>
+              `<button type="button" class="ct-topic" data-topic="${k}" aria-pressed="false"><span class="ct-topic-ic" aria-hidden="true">${ic(icon)}</span><span class="ct-topic-t"><b>${name}</b><small>${hint}</small></span></button>`).join('')}</div>
+            <div class="ct-field">
+              <div class="ct-flabel"><label for="ctBody">תוכן הפנייה</label><span class="ct-draft-tag" hidden>טיוטה נשמרת</span></div>
+              <textarea id="ctBody" rows="4" maxlength="5000" dir="auto" aria-label="ההודעה שלכם"></textarea>
+            </div>
+            <div class="ct-2">
+              <label>איך אפשר לחזור אליכם?<input name="back" maxlength="120" dir="auto" inputmode="email" autocomplete="email" placeholder="מייל או טלפון"></label>
+              <label>שם (רשות)<input name="who" maxlength="60" autocomplete="name" dir="auto" placeholder="איך לפנות אליכם?"></label>
+            </div>
+            <label class="ct-n"><input name="no" type="checkbox"><span>לא צריך לחזור אליי</span></label>
+            <p class="yt-err" role="alert" hidden></p>
+            <div class="ct-a"><button class="yt-btn is-main">שליחת הפנייה</button><a class="yt-btn is-quiet" target="_blank" rel="noopener noreferrer">או בוואטסאפ</a></div>
+          </form>
+        </div>
+      </section>
+
+      <section class="ct-mail-card" id="contactMail" aria-label="השיעורים במייל">
+        <div class="ct-mail-box">
+          <div class="ct-mail-ic" aria-hidden="true">${ic('mail')}</div>
+          <div>
+            <h2>השיעורים החדשים, ישר למייל</h2>
+            <p class="ct-sub">פרשה, מועדים ועיון יגיעו אליכם כשהם עולים לאתר. אפשר לבקש הסרה בכל עת, בתשובה לאחד המיילים.</p>
+          </div>
+        </div>
+        <form class="ct-m" novalidate>
+          <input type="email" inputmode="email" autocomplete="email" maxlength="254" dir="ltr" aria-label="כתובת המייל שלכם" placeholder="name@example.com">
+          <button class="yt-btn is-main">הצטרפות</button>
+        </form>
+        <p class="yt-err" role="alert" hidden></p>
+      </section>
+
+      <p class="foot"><a href="/privacy.html" target="_blank" rel="noopener">מדיניות פרטיות</a></p>
+    </div>`);
+
+    const user = $('.ct-u', page), infoBox = $('.inb-info', page), doneBox = $('.ct-done', page), form = $('.ct-f', page);
+    const updChips = $('[data-upd-chips]', page), updBody = $('[data-upd-body]', page);
+    const cmtChips = $('[data-cmt-chips]', page), cmtBody = $('[data-cmt-body]', page);
+    const tkBody = $('.ct-tk-body', page);
+    const text = $('textarea', form), who = $('[name=who]', form), back = $('[name=back]', form), no = $('[name=no]', form), send = $('.is-main', form), error = $('.yt-err', form), draftTag = $('.ct-draft-tag', form);
+
+    function syncStats() {
+      const updN = hubData.items.length;
+      const cmtN = hubData.mine.comments.length;
+      const tktN = hubData.mine.tickets.length;
+      const ansN = hubData.mine.tickets.filter((x) => Boolean(x.reply_body)).length;
+      const openN = tktN - ansN;
+      $('[data-st-upd]', page).textContent = String(updN);
+      $('[data-st-cmt]', page).textContent = String(cmtN);
+      $('[data-st-tkt]', page).textContent = String(tktN);
+      $('.ct-stat.is-upd', page).classList.toggle('has-unread', unreadUpdates > 0);
+      const bUpd = $('[data-b-upd]', page), bCmt = $('[data-b-cmt]', page), bTkt = $('[data-b-tkt]', page);
+      bUpd.textContent = String(unreadUpdates > 0 ? unreadUpdates : updN);
+      bUpd.hidden = updN <= 0;
+      bUpd.classList.toggle('is-alert', unreadUpdates > 0);
+      bCmt.textContent = String(cmtN);
+      bCmt.hidden = cmtN <= 0;
+      bTkt.textContent = String(tktN);
+      bTkt.hidden = tktN <= 0;
+      bTkt.classList.toggle('is-alert', unreadTickets > 0);
+      $('[data-tflt="all"]', page).textContent = tktN ? `הכול (${tktN})` : 'הכול';
+      $('[data-tflt="answered"]', page).textContent = ansN ? `נענו (${ansN})` : 'נענו';
+      $('[data-tflt="open"]', page).textContent = openN ? `בטיפול (${openN})` : 'בטיפול';
+    }
+
+    function renderUpdates() {
+      if (loadErr) {
+        updChips.hidden = true;
+        updBody.innerHTML = `<p class="inb-none" role="alert">${esc(loadErr)} <button type="button" class="yt-btn is-soft" data-retry>לנסות שוב</button></p>`;
+        return;
       }
-      return;
+      if (!loaded) { updChips.hidden = true; updBody.innerHTML = '<p class="inb-none" role="status">טוען…</p>'; return; }
+      const kinds = new Set(hubData.items.map((x) => x.kind));
+      updChips.hidden = kinds.size < 2;
+      if (!updChips.hidden) {
+        const optsList = [['all', 'הכול'], ['reply', 'תשובות'], ['approved', 'אישורים'], ['ticket', 'פניות']].filter(([k]) => k === 'all' || kinds.has(k));
+        updChips.innerHTML = optsList.map(([k, l]) => `<button type="button" data-uflt="${k}" aria-pressed="${updFilter === k}">${l}</button>`).join('');
+      }
+      const shown = updFilter === 'all' ? hubData.items : hubData.items.filter((x) => x.kind === updFilter);
+      if (!shown.length) {
+        updBody.innerHTML = `<div class="ct-empty">
+          <span class="ct-empty-ic" aria-hidden="true">${ic('bell')}</span>
+          <h3>עוד אין כאן עדכונים</h3>
+          <p>כשיענו לתגובה שלך, כשתגובה שלך תאושר או כשנענה לפנייה — זה יופיע כאן.</p>
+        </div>`;
+        return;
+      }
+      updBody.innerHTML = groupByTime(shown, (x) => x.at).map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map(inboxRow).join('')}</ul></div>`).join('');
     }
-    const mine = loadMyTickets();
-    if (!mine.length) { renderMyTickets(box, []); return; }
-    try {
-      const items = await lookupTickets(mine.map((t) => t.reference), true);
-      renderMyTickets(box, items);
-      const replied = new Map(items.filter((x) => x.reply_body).map((x) => [x.reference, x.replied_at]));
-      saveMyTickets(loadMyTickets().map((t) => (replied.has(t.reference) ? { ...t, seen: replied.get(t.reference) } : t)));
-      setReplyBadge(0);
-      if (replied.size) { inboxAt = 0; refreshInbox(true); }
-    } catch {
-      // בלי רשת: הטופס עדיין נגיש, והתשובות ייטענו בפתיחה הבאה
+
+    function renderComments() {
+      if (loadErr) {
+        cmtChips.hidden = true;
+        cmtBody.innerHTML = `<p class="inb-none" role="alert">${esc(loadErr)} <button type="button" class="yt-btn is-soft" data-retry>לנסות שוב</button></p>`;
+        return;
+      }
+      if (!loaded) { cmtChips.hidden = true; cmtBody.innerHTML = '<p class="inb-none" role="status">טוען…</p>'; return; }
+      const all = hubData.mine.comments;
+      const pendN = all.filter((c) => c.status === 'pending').length;
+      const pubN = all.length - pendN;
+      cmtChips.hidden = !(pendN > 0 && pubN > 0);
+      if (!cmtChips.hidden) {
+        cmtChips.innerHTML = [['all', `הכול (${all.length})`], ['pub', `באתר (${pubN})`], ['pend', `ממתינות (${pendN})`]]
+          .map(([k, l]) => `<button type="button" data-cflt="${k}" aria-pressed="${cmtFilter === k}">${l}</button>`).join('');
+      }
+      const shown = all.filter((c) => cmtFilter === 'all' || (cmtFilter === 'pend' ? c.status === 'pending' : c.status !== 'pending'));
+      if (!shown.length) {
+        cmtBody.innerHTML = `<div class="ct-empty">
+          <span class="ct-empty-ic" aria-hidden="true">${ic('chat')}</span>
+          <h3>עוד לא כתבת תגובות</h3>
+          <p>בכל שיעור אפשר ללחוץ על "תגובות" כדי לשאול שאלה או להשתתף בדיון, והכול יישמר כאן.</p>
+        </div>`;
+        return;
+      }
+      cmtBody.innerHTML = groupByTime(shown, (c) => c.created_at).map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map(historyCommentRow).join('')}</ul></div>`).join('');
     }
-  }
 
-  function mountContact(host) {
-    const page = el(`<div class="ct"><h1 class="page-title">יצירת קשר</h1>
-      <section class="ct-p"><div class="ct-my" aria-live="polite" hidden></div><div class="ct-sent" role="status" hidden></div><div class="ct-u" hidden></div>
-        <p>כתבו לנו, והתשובה תופיע כאן בדף, תחת "הפניות שלי". רק צוות האתר רואה את זה.</p>
-        <form class="ct-f" novalidate><div class="ct-k" role="group" aria-label="על מה">${Object.entries(TOPICS).map(([k, [name]]) => `<button type="button" class="chip" data-topic="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
-          <textarea rows="4" maxlength="5000" dir="auto" aria-label="ההודעה שלכם"></textarea>
-          <div class="ct-2"><label>איך אפשר לחזור אליכם?<input name="back" maxlength="120" dir="auto" inputmode="email" autocomplete="email" placeholder="מייל או טלפון"></label>
-          <label>שם (רשות)<input name="who" maxlength="60" autocomplete="name" dir="auto"></label></div>
-          <label class="ct-n"><input name="no" type="checkbox"><span>לא צריך לחזור אליי</span></label>
-          <p class="yt-err" role="alert" hidden></p>
-          <div class="ct-a"><button class="yt-btn is-main">שליחה</button><a class="yt-btn is-quiet" target="_blank" rel="noopener noreferrer">או בוואטסאפ</a></div></form></section>
-      <section class="ct-p" id="contactMail"><h2>השיעורים במייל</h2><p>פרשה, מועדים ועיון יגיעו אליכם כשהם עולים לאתר. אפשר לבקש הסרה בכל עת, בתשובה לאחד המיילים.</p>
-        <form class="ct-m" novalidate><input type="email" inputmode="email" autocomplete="email" maxlength="254" dir="ltr" aria-label="כתובת המייל שלכם" placeholder="name@example.com"><button class="yt-btn is-main">הצטרפות</button></form><p class="yt-err" role="alert" hidden></p></section>
-      <p class="foot"><a href="/privacy.html" target="_blank" rel="noopener">מדיניות פרטיות</a></p></div>`);
-    const my = $('.ct-my', page), sent = $('.ct-sent', page), form = $('.ct-f', page);
-    const text = $('textarea', form), who = $('[name=who]', form), back = $('[name=back]', form), no = $('[name=no]', form), send = $('.is-main', form), error = $('.yt-err', form);
+    function renderTickets() {
+      for (const b of $$('[data-tflt]', page)) b.setAttribute('aria-pressed', String(b.dataset.tflt === tktFilter));
+      if (loadErr) {
+        tkBody.innerHTML = `<p class="inb-none" role="alert">${esc(loadErr)} <button type="button" class="yt-btn is-soft" data-retry>לנסות שוב</button></p>`;
+        return;
+      }
+      if (!loaded) { tkBody.innerHTML = '<p class="inb-none" role="status">טוען פניות…</p>'; return; }
+      const all = hubData.mine.tickets;
+      const list = all.filter((x) => tktFilter === 'all' || (tktFilter === 'answered' ? Boolean(x.reply_body) : !x.reply_body));
+      if (!all.length) {
+        tkBody.innerHTML = `<div class="ct-empty">
+          <span class="ct-empty-ic" aria-hidden="true">${ic('mail')}</span>
+          <h3>עוד לא נשלחו פניות</h3>
+          <p>יש שאלה, הצעה או תקלה בשיעור? אפשר לכתוב לנו ותשובת הצוות תופיע כאן בצורה מסודרת.</p>
+          <button type="button" class="yt-btn is-main" data-go-new>${ic('plus')}<span>כתיבת פנייה ראשונה</span></button>
+        </div>`;
+        return;
+      }
+      if (!list.length) {
+        tkBody.innerHTML = `<div class="ct-empty"><p>${tktFilter === 'answered' ? 'עוד אין פניות שנענו.' : 'אין כרגע פניות פתוחות בטיפול.'}</p><button type="button" class="yt-btn is-soft" data-tflt="all">הצגת כל הפניות</button></div>`;
+        return;
+      }
+      const sorted = [...list].sort((a, b) => String(b.replied_at || b.created_at).localeCompare(String(a.replied_at || a.created_at)));
+      const localMap = new Map(loadMyTickets().map((t) => [t.reference, t.text]));
+      const visible = sorted.slice(0, ticketLimit), rest = sorted.length - visible.length;
+      const groups = groupByTime(visible, (x) => x.replied_at || x.created_at);
+      tkBody.innerHTML = groups.map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><div class="ct-tk-list">${g.items.map((item) => ticketCardHtml(item, localMap)).join('')}</div></div>`).join('')
+        + (rest > 0 ? `<button type="button" class="yt-btn is-soft ct-more-tk" data-more-tk>הצגת עוד ${rest === 1 ? 'פנייה אחת' : `${rest} פניות`}</button>` : '');
+    }
 
-    const user = $('.ct-u', page);
+    function renderAll() {
+      if (!page.isConnected) return;
+      syncStats();
+      renderUpdates();
+      renderComments();
+      renderTickets();
+    }
+
+    function setTab(next, focusTarget) {
+      tab = next;
+      page.dataset.hubTab = tab;
+      for (const b of $$('[data-ctab]', page)) b.setAttribute('aria-selected', String(b.dataset.ctab === tab));
+      for (const p of $$('[data-cpanel]', page)) p.hidden = p.dataset.cpanel !== tab;
+      if (tab === 'updates' && unreadUpdates > 0) markHubSeen();
+      if (tab === 'tickets' && unreadTickets > 0) markHubSeen();
+      if (focusTarget) requestAnimationFrame(() => $(focusTarget, page)?.focus({ preventScroll: true }));
+    }
+
+    async function markHubSeen() {
+      try {
+        await inboxFetch(true, false);
+        unreadUpdates = 0;
+        unreadTickets = 0;
+        setInboxBadge(0);
+        setReplyBadge(0);
+        kept.set('shiurim.inboxTold', [...hubData.items.filter((x) => x.unread).map((x) => x.key), ...kept.get('shiurim.inboxTold', [])].slice(0, 80));
+        syncStats();
+      } catch {}
+    }
+
+    async function loadHub(markSeen = tab === 'updates') {
+      loadErr = '';
+      try {
+        const res = await inboxFetch(markSeen, true);
+        if (!page.isConnected) return;
+        hubData = { items: res?.items || [], mine: res?.mine || { comments: [], tickets: [] } };
+        const knownIds = new Set(hubData.mine.comments.map((c) => c.id));
+        for (const p of myPending()) {
+          if (!knownIds.has(p.id)) hubData.mine.comments.unshift({ id: p.id, root_id: p.parent_id || p.id, is_reply: Boolean(p.parent_id), body: p.body, status: 'pending', created_at: p.created_at, media_path: p.media, likes: 0, replies_count: 0 });
+        }
+        // גיבוי לפניות מקומיות ישנות ללא owner_hash
+        if (!account && !hubData.mine.tickets.length) {
+          const legacy = loadMyTickets();
+          if (legacy.length) {
+            try { hubData.mine.tickets = await lookupTickets(legacy.map((t) => t.reference), markSeen); } catch {}
+          }
+        }
+        loaded = true;
+        if (markSeen) {
+          unreadUpdates = 0;
+          unreadTickets = 0;
+          setInboxBadge(0);
+          setReplyBadge(0);
+          kept.set('shiurim.inboxTold', [...hubData.items.filter((x) => x.unread).map((x) => x.key), ...kept.get('shiurim.inboxTold', [])].slice(0, 80));
+        } else {
+          unreadUpdates = Number(res?.unread) || 0;
+          unreadTickets = hubData.items.filter((x) => x.kind === 'ticket' && x.unread).length;
+          if (unreadTickets > 0 && tab === 'new' && !focusMailOnLoad && !ticketDraft.body.trim()) {
+            setTab('tickets');
+          }
+        }
+        renderAll();
+      } catch (err) {
+        if (!page.isConnected) return;
+        loadErr = err.message || 'לא ניתן לטעון את האזור האישי כרגע.';
+        loaded = true;
+        renderAll();
+      } finally {
+        if (page.isConnected) renderAccount(user, switched, { profile: true });
+      }
+    }
+
     const fill = () => {
       if (!account) return;
       if (!who.value) who.value = account.name || '';
@@ -1310,22 +1570,26 @@
       Object.assign(ticketDraft, { name: who.value, contact: back.value });
     };
     const switched = () => {
-      if (!account) { // יציאה: לא משאירים את הפרטים בטופס
+      if (!account) {
         who.value = back.value = '';
         Object.assign(ticketDraft, { name: '', contact: '' });
         setReplyBadge(0);
       }
       fill();
       ticketKey = newUuid();
-      showMyTickets(my);
-      renderAccount(user, switched);
+      loaded = false;
+      renderAll();
+      loadHub(tab === 'updates');
+      renderAccount(user, switched, { profile: true });
     };
     const show = () => {
       back.disabled = no.checked;
-      text.placeholder = TOPICS[ticketDraft.topic]?.[1] || 'מה תרצו לכתוב?';
-      for (const chip of $$('[data-topic]', form)) {
-        chip.setAttribute('aria-pressed', String(chip.dataset.topic === ticketDraft.topic));
-        chip.classList.toggle('is-on', chip.dataset.topic === ticketDraft.topic);
+      text.placeholder = TOPICS[ticketDraft.topic]?.[1] || 'כתבו כאן את הפנייה שלכם…';
+      draftTag.hidden = !text.value.trim();
+      for (const card of $$('[data-topic]', form)) {
+        const on = card.dataset.topic === ticketDraft.topic;
+        card.setAttribute('aria-pressed', String(on));
+        card.classList.toggle('is-on', on);
       }
       const body = ticketDraft.body.trim().slice(0, 1500);
       $('.ct-a a', form).href = `https://wa.me/${CONTACT_PHONE}?text=${encodeURIComponent(body ? `שלום דניאל,\n${body}` : 'שלום דניאל, פנייה מאתר שיעורי הרב:')}`;
@@ -1339,7 +1603,8 @@
     show();
     form.addEventListener('input', changed);
     form.addEventListener('focusin', preloadTurnstile, { once: true });
-    for (const chip of $$('[data-topic]', form)) chip.addEventListener('click', () => { ticketDraft.topic = chip.dataset.topic; changed(); text.focus(); });
+    for (const card of $$('[data-topic]', form)) card.addEventListener('click', () => { ticketDraft.topic = card.dataset.topic; changed(); text.focus(); });
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (send.disabled) return;
@@ -1352,7 +1617,7 @@
         return;
       }
       send.disabled = true;
-      send.textContent = 'שולח';
+      send.textContent = 'שולח…';
       for (const field of [text, who, back]) field.readOnly = true;
       try {
         const token = await makeChallengeToken('ticket_create', form), signed = Boolean(account);
@@ -1361,29 +1626,38 @@
           headers: { 'Idempotency-Key': ticketKey },
           body: {
             category, ...(topic === 'question' && { topic }), body, sender_name: who.value.trim() || null, contact: contact || null, no_reply: no.checked,
-            site_reply: !no.checked && saveMyTickets(loadMyTickets()), // האם הדפדפן מצליח לזכור את הפנייה
-            ...(!no.checked && { owner_key: inboxKey(true) }), // התשובה תגיע גם לתיבה
+            site_reply: !no.checked && saveMyTickets(loadMyTickets()),
+            ...(!no.checked && { owner_key: inboxKey(true) }),
             challenge_token: token,
           },
         });
         if (!no.checked && !signed) rememberTicket({ reference: res?.reference, category, created_at: res?.created_at, text: body.slice(0, 500) });
+        const wasNoReply = no.checked;
         Object.assign(ticketDraft, { topic: '', body: '' });
         saveTicketDraft();
         ticketKey = newUuid();
         text.value = '';
         show();
-        sent.innerHTML = `<small>${ic('check')}<span>${no.checked ? 'קיבלנו, תודה שכתבתם.' : 'קיבלנו. כשתהיה תשובה היא תופיע כאן, וגם ב<a href="#/inbox">תיבה שלי</a>.'}</span></small>`;
-        sent.hidden = false;
-        showMyTickets(my);
-        if (sent.isConnected) sent.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
+        doneBox.innerHTML = `<div class="ct-done-ic" aria-hidden="true">${ic('check')}</div>
+          <div class="ct-done-b">
+            <b>הפנייה נשלחה בהצלחה</b>
+            <p>${wasNoReply ? 'קיבלנו, תודה שכתבתם.' : 'כשתהיה תשובה היא תופיע בלשונית "פניות" וגם ב"עדכונים".'}</p>
+            <div class="ct-done-acts">
+              ${wasNoReply ? '' : '<button type="button" class="yt-btn is-main" data-go-tickets="all">צפייה בהפניות שלי</button>'}
+              <button type="button" class="yt-btn is-quiet" data-close-done>פנייה נוספת</button>
+            </div>
+          </div>`;
+        doneBox.hidden = false;
+        loadHub(false);
+        if (doneBox.isConnected) doneBox.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
         else app?.toast?.('הפנייה התקבלה');
         refreshAdminBadge();
       } catch (err) {
-        if (err.status === 401 && !account) renderAccount(user, switched);
+        if (err.status === 401 && !account) renderAccount(user, switched, { profile: true });
         if (form.isConnected) say(error, withSaved(err)); else app?.toast?.('הפנייה לא נשלחה. הטקסט שמור בדף יצירת קשר.');
       } finally {
         send.disabled = false;
-        send.textContent = 'שליחה';
+        send.textContent = 'שליחת הפנייה';
         for (const field of [text, who, back]) field.readOnly = false;
       }
     });
@@ -1395,7 +1669,7 @@
       if (mailBtn.disabled) return;
       say(mailError, '');
       mailBtn.disabled = true;
-      mailBtn.textContent = 'שולח';
+      mailBtn.textContent = 'שולח…';
       try {
         const message = await subscribe(mailInput.value, mailForm);
         mailForm.replaceWith(el(`<p class="ct-ok" role="status">${ic('check')}<span>${esc(message)}</span></p>`));
@@ -1407,21 +1681,64 @@
       }
     });
 
+    page.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (btn) {
+        const d = btn.dataset;
+        if (d.ctab) { setTab(d.ctab); return; }
+        if ('goNew' in d) { doneBox.hidden = true; setTab('new', '#ctBody'); return; }
+        if (d.goTickets) { tktFilter = d.goTickets; ticketLimit = 6; setTab('tickets'); renderTickets(); return; }
+        if ('closeDone' in d) { doneBox.hidden = true; text.focus(); return; }
+        if (d.uflt) { updFilter = d.uflt; renderUpdates(); return; }
+        if (d.cflt) { cmtFilter = d.cflt; renderComments(); return; }
+        if (d.tflt) { tktFilter = d.tflt; ticketLimit = 6; renderTickets(); return; }
+        if ('moreTk' in d) { ticketLimit += 10; renderTickets(); return; }
+        if ('retry' in d) { loaded = false; renderAll(); loadHub(tab === 'updates'); return; }
+        if (d.delPending) {
+          btn.disabled = true;
+          const ok = await deleteMyPending(d.delPending, d.media);
+          if (ok) {
+            hubData.mine.comments = hubData.mine.comments.filter((c) => c.id !== d.delPending);
+            renderAll();
+          } else btn.disabled = false;
+          return;
+        }
+      }
+      const tkLink = e.target.closest('a[data-open-tickets]');
+      if (tkLink) { e.preventDefault(); tktFilter = 'all'; setTab('tickets'); return; }
+      const a = e.target.closest('a[data-seek]');
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      seekComment(a.dataset.media, a.dataset.seek, a.dataset.root);
+      window.ShiurimLesson.openComments(a.dataset.media);
+    });
+
     host.replaceWith(page);
-    showMyTickets(my).then(() => renderAccount(user, switched)); // אחרי הפניות: אולי הכניסה פגה
-    if (wantMail) setTimeout(focusMail, 60);
+    setTab(tab);
+    renderAccount(user, switched, { profile: true });
+    renderPush($('.inb-push-ctl', page), infoBox);
+    loadHub(tab === 'updates');
+    if (focusMailOnLoad) setTimeout(focusMail, 80);
+  }
+
+  function mountContact(host) {
+    const startTab = wantTickets ? 'tickets' : 'new';
+    const goMail = wantMail;
+    wantMail = false;
+    wantTickets = false;
+    mountPersonalHub(host, startTab, { focusMailOnLoad: goMail });
   }
 
   function focusMail() {
     wantMail = false;
-    $('#contactMail')?.scrollIntoView({ block: 'center' });
+    $('#contactMail')?.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
     $('#contactMail input')?.focus({ preventScroll: true });
   }
 
   function openContact(mail = false) {
     wantMail = mail === true;
-    if (!app) location.hash = '#/contact'; // האתר עוד נטען; הנתב יפתח את הדף
-    else if (wantMail && $('.ct')) focusMail();
+    if (!app) location.hash = '#/contact';
+    else if (wantMail && $('#contactMail')) focusMail();
     else app.navigate('#/contact');
   }
 
@@ -2504,7 +2821,7 @@
     inboxBusy ||= (async () => {
       try {
         const { items = [], unread = 0 } = await inboxFetch(false);
-        if ($('.inb')) { setInboxBadge(0); return; } // התיבה פתוחה עכשיו
+        if ($('.ct[data-hub-tab="updates"]')) { setInboxBadge(0); return; } // לשונית העדכונים פתוחה עכשיו
         setInboxBadge(unread);
         const told = new Set(kept.get('shiurim.inboxTold', []));
         const fresh = items.filter((x) => x.unread && !told.has(x.key));
@@ -2663,7 +2980,7 @@
       <span class="inb-b"><span class="inb-top"><b>${esc(inboxTitle(x))}</b>${x.unread ? '<i class="inb-dot" aria-label="חדש"></i>' : ''}</span>
         ${text}${quote ? `<span class="inb-q" dir="auto">${x.kind === 'ticket' ? 'הפנייה שלכם: ' : x.kind === 'reply' ? 'התגובה שלכם: ' : ''}${esc(quote)}</span>` : ''}
         <small>${esc(where)}${where ? ' · ' : ''}<time datetime="${esc(x.at)}">${ago(x.at)}</time></small></span>${inboxThumb(it)}`;
-    if (x.kind === 'ticket') return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="#/contact">${inner}</a></li>`;
+    if (x.kind === 'ticket') return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="#/contact" data-open-tickets>${inner}</a></li>`;
     if (!it) return `<li class="inb-i${x.unread ? ' is-new' : ''}"><div>${inner}</div></li>`;
     return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="${esc(window.ShiurimLesson.href(x.media_path))}" data-seek="${esc(x.comment_id)}" data-root="${esc(x.root_id || '')}" data-media="${esc(x.media_path)}">${inner}</a></li>`;
   }
@@ -2687,129 +3004,8 @@
     return `<li class="inb-i is-hist"><a href="${esc(window.ShiurimLesson.href(c.media_path))}" data-seek="${esc(c.id)}" data-root="${esc(c.root_id || '')}" data-media="${esc(c.media_path)}"><span class="inb-ic is-ok" aria-hidden="true">${ic('chat')}</span>${body}</a></li>`;
   }
 
-  function historyTicketRow(t) {
-    const topicLabel = t.topic === 'question' ? 'שאלה לצוות' : t.category === 'bug' ? 'דיווח על תקלה' : 'הצעה לשיפור';
-    const answered = Boolean(t.reply_body);
-    const badge = answered ? '<span class="inb-st is-ok">נענתה</span>' : '<span class="inb-st is-wait">בטיפול</span>';
-    return `<li class="inb-i is-hist is-tkt-row"><div><span class="inb-ic is-tkt" aria-hidden="true">${ic('mail')}</span>
-      <span class="inb-b"><span class="inb-top"><b>${esc(topicLabel)}</b>${badge}</span>
-        <span class="inb-t" dir="auto">${esc(t.body)}</span>
-        ${answered ? `<span class="inb-ans" dir="auto"><b>תשובת צוות האתר:</b> ${esc(t.reply_body)}</span>` : ''}
-        <small><time datetime="${esc(t.created_at)}">${ago(t.created_at)}</time>${answered && t.replied_at ? ` · נענתה ${ago(t.replied_at)}` : ''}</small></span></div></li>`;
-  }
-
   function mountInbox(host) {
-    let tab = 'updates', filter = 'all', histFilter = 'all';
-    let data = { items: [], mine: { comments: [], tickets: [] } };
-    let loaded = false, loadErr = '';
-    const page = el(`<div class="ct inb">
-      <div class="inb-head"><h1 class="page-title">התיבה שלי</h1><div class="inb-push-ctl" hidden></div></div>
-      <section class="ct-p">
-        <div class="inb-info" hidden></div>
-        <div class="inb-tabs" role="tablist" aria-label="תצוגת התיבה">
-          <button type="button" role="tab" data-tab="updates" aria-selected="true">עדכונים</button>
-          <button type="button" role="tab" data-tab="history" aria-selected="false">הפעילות שלי</button>
-        </div>
-        <div class="inb-chips" role="group" aria-label="סינון" hidden></div>
-        <div class="inb-body" aria-live="polite"><p class="inb-none" role="status">טוען…</p></div>
-        <div class="ct-u inb-u" hidden></div>
-      </section></div>`);
-    host.replaceWith(page);
-    const body = $('.inb-body', page), chips = $('.inb-chips', page), infoBox = $('.inb-info', page);
-    const again = () => { const h = el('<div id="inboxPage"></div>'); page.replaceWith(h); mountInbox(h); };
-
-    function render() {
-      if (!body.isConnected) return;
-      const updTab = $('[data-tab="updates"]', page), hisTab = $('[data-tab="history"]', page);
-      const totalHist = data.mine.comments.length + data.mine.tickets.length;
-      updTab.setAttribute('aria-selected', String(tab === 'updates'));
-      hisTab.setAttribute('aria-selected', String(tab === 'history'));
-      updTab.textContent = data.items.length ? `עדכונים (${data.items.length})` : 'עדכונים';
-      hisTab.textContent = totalHist ? `הפעילות שלי (${totalHist})` : 'הפעילות שלי';
-      if (loadErr) {
-        chips.hidden = true;
-        body.innerHTML = `<p class="inb-none" role="alert">${esc(loadErr)} <button type="button" class="yt-btn is-soft" data-retry>לנסות שוב</button></p>`;
-        return;
-      }
-      if (!loaded) { chips.hidden = true; body.innerHTML = '<p class="inb-none" role="status">טוען…</p>'; return; }
-      if (tab === 'updates') {
-        const kinds = new Set(data.items.map((x) => x.kind));
-        chips.hidden = kinds.size < 2;
-        if (!chips.hidden) {
-          const opts = [['all', 'הכול'], ['reply', 'תשובות'], ['approved', 'אישורים'], ['ticket', 'פניות']].filter(([k]) => k === 'all' || kinds.has(k));
-          chips.innerHTML = opts.map(([k, l]) => `<button type="button" data-flt="${k}" aria-pressed="${filter === k}">${l}</button>`).join('');
-        }
-        const shown = filter === 'all' ? data.items : data.items.filter((x) => x.kind === filter);
-        if (!shown.length) {
-          body.innerHTML = '<div class="inb-empty"><p>עוד אין כאן עדכונים. כשיענו לתגובה שלכם, כשתגובה שלכם תאושר או כשנענה לפנייה — זה יופיע כאן.</p></div>';
-          return;
-        }
-        body.innerHTML = groupByTime(shown, (x) => x.at).map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map(inboxRow).join('')}</ul></div>`).join('');
-      } else {
-        const hasC = data.mine.comments.length > 0, hasT = data.mine.tickets.length > 0;
-        chips.hidden = !(hasC && hasT);
-        if (!chips.hidden) {
-          chips.innerHTML = [['all', 'הכול'], ['c', `תגובות (${data.mine.comments.length})`], ['t', `פניות (${data.mine.tickets.length})`]]
-            .map(([k, l]) => `<button type="button" data-hflt="${k}" aria-pressed="${histFilter === k}">${l}</button>`).join('');
-        }
-        const merged = [
-          ...(histFilter !== 't' ? data.mine.comments.map((c) => ({ _t: 'c', at: c.created_at, raw: c })) : []),
-          ...(histFilter !== 'c' ? data.mine.tickets.map((t) => ({ _t: 't', at: t.created_at, raw: t })) : []),
-        ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-        if (!merged.length) {
-          body.innerHTML = '<div class="inb-empty"><p>עוד לא כתבתם תגובות או פניות מהחשבון או המכשיר הזה.</p><a class="yt-btn is-soft" href="#/contact">לפנייה לצוות האתר</a></div>';
-          return;
-        }
-        body.innerHTML = groupByTime(merged, (x) => x.at)
-          .map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map((x) => (x._t === 'c' ? historyCommentRow(x.raw) : historyTicketRow(x.raw))).join('')}</ul></div>`)
-          .join('') + '<div class="inb-foot"><a class="yt-btn is-quiet" href="#/contact">פנייה חדשה לצוות</a></div>';
-      }
-    }
-
-    page.addEventListener('click', async (e) => {
-      const btn = e.target.closest('button');
-      if (btn) {
-        if (btn.dataset.tab) { tab = btn.dataset.tab; render(); return; }
-        if (btn.dataset.flt) { filter = btn.dataset.flt; render(); return; }
-        if (btn.dataset.hflt) { histFilter = btn.dataset.hflt; render(); return; }
-        if ('retry' in btn.dataset) { again(); return; }
-        if (btn.dataset.delPending) {
-          btn.disabled = true;
-          const ok = await deleteMyPending(btn.dataset.delPending, btn.dataset.media);
-          if (ok) {
-            data.mine.comments = data.mine.comments.filter((c) => c.id !== btn.dataset.delPending);
-            render();
-          } else btn.disabled = false;
-          return;
-        }
-      }
-      const a = e.target.closest('a[data-seek]');
-      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      e.preventDefault();
-      seekComment(a.dataset.media, a.dataset.seek, a.dataset.root);
-      window.ShiurimLesson.openComments(a.dataset.media);
-    });
-
-    inboxFetch(true, true).then((res) => {
-      if (!body.isConnected) return;
-      data = { items: res?.items || [], mine: res?.mine || { comments: [], tickets: [] } };
-      // ממתינות מקומיות שעוד לא הופיעו בשרת (למשל לפני שמירת owner_key) — מיזוג בלי כפילות
-      const knownIds = new Set(data.mine.comments.map((c) => c.id));
-      for (const p of myPending()) {
-        if (!knownIds.has(p.id)) data.mine.comments.unshift({ id: p.id, root_id: p.parent_id || p.id, is_reply: Boolean(p.parent_id), body: p.body, status: 'pending', created_at: p.created_at, media_path: p.media, likes: 0, replies_count: 0 });
-      }
-      loaded = true;
-      setInboxBadge(0); // מאפסים את הפעמון רק אחרי שהרשימה נטענה בהצלחה!
-      kept.set('shiurim.inboxTold', [...data.items.filter((x) => x.unread).map((x) => x.key), ...kept.get('shiurim.inboxTold', [])].slice(0, 80));
-      render();
-    }).catch((err) => {
-      if (!body.isConnected) return;
-      loadErr = err.message || 'לא ניתן לטעון את התיבה כרגע.';
-      render();
-    }).finally(() => {
-      if (page.isConnected) renderAccount($('.inb-u', page), again);
-    });
-    renderPush($('.inb-push-ctl', page), infoBox);
+    mountPersonalHub(host, 'updates');
   }
 
   // פתיחה מההתראה: מהתיבה, מהודעה של sw.js כשהאתר פתוח, או מכתובת ?seek= כשהוא נפתח מחדש
