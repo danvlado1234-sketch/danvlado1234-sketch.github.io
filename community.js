@@ -1297,6 +1297,9 @@
   const OFFICIAL_NAME = { rabbi: 'הרב ולדומירסקי', admin: 'דניאל (צוות האתר)' };
 
   let adminItems = null;      // תגובות ופניות יחד; null = עוד לא נטען
+  let adminMore = { c: null, t: null }; // offset לעמוד הבא, אם יש מעבר לאצווה הראשונה
+  let adminLoadingMore = false;
+  let adminPushOn = false;
   let adminView = 'wait';     // 'wait' | 'done' | 'hidden'
   let adminKind = 'all';      // סינון בתוך התצוגה; ר' ADMIN_KINDS
   let adminCur = null;        // key של הפריט הפתוח
@@ -1394,21 +1397,48 @@
 
   // ---- טעינה ----
 
-  async function loadAdmin() {
+  async function loadAdmin(more = false) {
     const seq = ++adminLoadSeq;
     const role = getCurrentRole();
     const headers = getAdminHeaders(role);
+    const cOff = more ? adminMore.c : 0;
+    const tOff = more ? adminMore.t : 0;
     const [comments, tickets] = await Promise.all([
-      apiFetch('/v1/admin/comments', { headers }),
-      role === 'admin' ? apiFetch('/v1/admin/tickets', { headers }) : { items: [] },
+      cOff !== null ? apiFetch(`/v1/admin/comments${cOff ? `?offset=${cOff}` : ''}`, { headers }) : { items: [], has_more: false, next_offset: null },
+      role === 'admin' && tOff !== null ? apiFetch(`/v1/admin/tickets${tOff ? `?offset=${tOff}` : ''}`, { headers }) : { items: [], has_more: false, next_offset: null },
     ]);
     // פעולה שעוד לא נשמרה: מה שעל המסך עדכני יותר. טוענים שוב אחרי השמירה.
     if (seq !== adminLoadSeq || adminOp || adminInflight) return;
-    adminItems = [
+    const fresh = [
       ...(comments.items || []).map((x) => ({ ...x, kind: 'c', key: `c:${x.id}` })),
       ...(tickets.items || []).map((x) => ({ ...x, kind: 't', key: `t:${x.id}` })),
-    ].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
-    adminBump.clear();
+    ];
+    if (more && adminItems) {
+      const seen = new Set(adminItems.map((x) => x.key));
+      adminItems = [...adminItems, ...fresh.filter((x) => !seen.has(x.key))];
+    } else {
+      adminItems = fresh;
+      adminBump.clear();
+    }
+    adminItems.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+    adminMore = {
+      c: comments.has_more ? comments.next_offset : null,
+      t: role === 'admin' && tickets.has_more ? tickets.next_offset : null,
+    };
+  }
+
+  async function loadMoreAdmin() {
+    if (adminLoadingMore || (adminMore.c === null && adminMore.t === null)) return;
+    adminLoadingMore = true;
+    renderAdminList();
+    try {
+      await loadAdmin(true);
+    } catch (e) {
+      showAdminToast(e.status ? e.message : 'לא ניתן לטעון עוד פריטים כרגע.', '', null, 5000);
+    } finally {
+      adminLoadingMore = false;
+      renderAdmin();
+    }
   }
 
   async function refreshAdminBadge() {
@@ -1459,6 +1489,7 @@
   function adminTag(x) {
     if (adminDrafts.has(x.key)) return ['טיוטה'];
     if (isReported(x)) return ['דווחה', true];
+    if (x.kind === 'c' && x.pinned) return ['נעוצה'];
     if (['in_progress', 'waiting_for_sender'].includes(x.state)) return ['בטיפול'];
     if (admQuery.value.trim() && adminGroup(x) !== 'wait') return [adminGroup(x) === 'done' ? (x.kind === 'c' ? 'באתר' : 'טופל') : 'מוסתר'];
     return null;
@@ -1526,11 +1557,14 @@
             h('span', { class: 'adm-row-3' }, tag && h('span', { class: `adm-tag${tag[1] ? ' is-warn' : ''}` }, tag[0]), tag && ' · ', adminTopic(x)))),
         canApprove && h('button', { type: 'button', class: 'adm-ok', 'data-adm-ok': '', title: 'אישור ופרסום', 'aria-label': `אישור ופרסום התגובה של ${adminName(x)}`, onclick: () => adminAct('publish', x) }, makeSvgIcon('check')));
     });
-    admRows.replaceChildren(...(rows.length ? rows : [
+    const hasMore = adminMore.c !== null || adminMore.t !== null;
+    const moreBtn = hasMore ? h('button', { type: 'button', class: 'adm-btn sec adm-more', disabled: adminLoadingMore, onclick: loadMoreAdmin }, adminLoadingMore ? 'טוען…' : 'טעינת עוד') : null;
+    admRows.replaceChildren(...(rows.length ? [...rows, moreBtn].filter(Boolean) : [
       admQuery.value.trim() ? adminEmpty('לא נמצא', 'אפשר לנסות שם אחר או מילה אחרת.')
         : adminKind !== 'all' ? adminEmpty('', { c: 'אין כאן תגובות.', t: 'אין כאן פניות.', rep: 'אין תגובות שדווחו.', prog: 'אין פניות בטיפול.' }[adminKind])
         : adminView === 'wait' ? adminEmpty('הכול טופל', isRabbi ? 'אין תגובות שמחכות.' : 'אין תגובות או פניות שמחכות.')
-          : adminEmpty('', 'אין כאן כלום.')]));
+          : adminEmpty('', 'אין כאן כלום.'),
+      moreBtn].filter(Boolean)));
     admRows.scrollTop = scroll;
     if (focusKey) ($$('[data-key]', admRows).find((r) => r.dataset.key === focusKey) || $('[data-key]', admRows))?.querySelector('button')?.focus({ preventScroll: true });
   }
@@ -1559,8 +1593,8 @@
     return ['info', contactChannel(x.contact) ? 'התשובה לא תופיע אצלם באתר. אפשר לחזור ישירות, לפי הפרטים.' : 'לא השאירו פרטים, והתשובה לא תופיע אצלם באתר.', true];
   }
 
-  function adminMessage({ name, at, body, official, muted, label, tools }) {
-    return h('article', { class: `adm-msg${official ? ' is-answer' : ''}${muted ? ' is-muted' : ''}` },
+  function adminMessage({ name, at, body, official, muted, focused, label, tools }) {
+    return h('article', { class: `adm-msg${official ? ' is-answer' : ''}${muted ? ' is-muted' : ''}${focused ? ' is-focus' : ''}` },
       h('div', { class: 'adm-msg-h' }, h('b', null, h('bdi', null, name)), adminTime(at), label && h('span', null, label), tools?.some(Boolean) && h('div', { class: 'adm-tools' }, ...tools)),
       h('div', { class: 'adm-msg-b', dir: 'auto' }, body));
   }
@@ -1585,7 +1619,7 @@
       return;
     }
     const thread = x.kind === 'c' ? adminThread(x) : [];
-    const sig = JSON.stringify([x.key, x.version, x.status, x.state, x.reply_body, x.reply_seen_at, x.open_reports_count, adminEdit, isRabbi, adminCanReply(x), thread.map((m) => [m.key, m.version, m.status, m.body])]);
+    const sig = JSON.stringify([x.key, x.version, x.status, x.pinned, x.state, x.reply_body, x.reply_seen_at, x.open_reports_count, adminEdit, isRabbi, adminCanReply(x), thread.map((m) => [m.key, m.version, m.status, m.pinned, m.body])]);
     if (sig === adminConvSig) return;
     const sameItem = admConv.dataset.key === x.key;
     const hadFocus = sameItem && document.activeElement?.id === 'adminReply';
@@ -1608,10 +1642,12 @@
     if (x.kind === 'c') {
       for (const m of thread) {
         const official = m.author_role !== 'guest';
+        const lbl = m.pinned ? 'נעוצה בראש השיעור' : m.key !== x.key && m.status === 'pending' ? 'ממתינה לאישור' : null;
         list.append(adminMessage({
           name: m.display_name, at: m.created_at, body: m.body, official,
           muted: !official && m.key !== x.key,
-          label: m.key !== x.key && m.status === 'pending' ? 'ממתינה לאישור' : null,
+          focused: thread.length > 1 && m.key === x.key,
+          label: lbl,
           tools: m.temp ? [] : [
             adminIsOwn(m) && adminTool('עריכה', () => startAdminEdit(m.key)),
             !isRabbi && official && m.key !== x.key && m.status === 'published' && adminTool('הסתרה', () => adminAct('hide', m, { stay: true })),
@@ -1632,7 +1668,7 @@
     const editing = adminEdit ? adminFind(adminEdit) : null;
     if (adminEdit && !editing) adminEdit = null;
     if (editing || adminCanReply(x)) {
-      const hint = editing ? 'עריכת התשובה' : x.kind === 't' ? 'תשובה אישית לפונה' : isRabbi ? 'תשובת הרב' : 'תשובה שתופיע מתחת לתגובה';
+      const hint = editing ? (editing.kind === 'c' && !adminIsOwn(editing) ? 'עריכת נוסח התגובה' : 'עריכת התשובה') : x.kind === 't' ? 'תשובה אישית לפונה' : isRabbi ? 'תשובת הרב' : 'תשובה שתופיע מתחת לתגובה';
       const box = h('textarea', { id: 'adminReply', rows: 1, maxLength: 3000, dir: 'auto', placeholder: hint, 'aria-label': hint });
       const key = editing ? `edit:${editing.key}` : x.key;
       const original = editing ? (editing.kind === 't' ? editing.reply_body : editing.body) : '';
@@ -1780,7 +1816,7 @@
     const seen = x.version;
     const send = (path, method, body) => apiFetch(path, { method, headers, body: { ...body, expected_version: adminVersion(x.key, seen) }, keepalive: true });
     const id = encodeURIComponent(x.id);
-    const moderate = (status, said) => ({ said, change: { status, open_reports_count: 0 }, send: async () => (await send(`/v1/admin/comments/${id}/moderation`, 'POST', { status })).comment.version });
+    const moderate = (status, said) => ({ said, change: { status, open_reports_count: 0, ...(status !== 'published' && { pinned: false }) }, send: async () => (await send(`/v1/admin/comments/${id}/moderation`, 'POST', { status })).comment.version });
     const move = (state, said) => ({ said, change: { state }, send: async () => (await send(`/v1/admin/tickets/${id}`, 'PATCH', { state })).ticket.version });
     const answer = (said, draft) => ({
       said, draft, change: { reply_body: text, replied_at: new Date().toISOString(), reply_seen_at: null, state: 'resolved' },
@@ -1789,6 +1825,8 @@
     switch (type) {
       case 'publish': return moderate('published', x.status === 'pending' ? 'התגובה פורסמה' : 'התגובה חזרה לאתר');
       case 'hide': return moderate('hidden', 'התגובה הוסתרה');
+      case 'pin': return { said: 'התגובה נעוצה בראש השיעור', change: { pinned: true }, unpinOthers: true, send: async () => (await send(`/v1/admin/comments/${id}/pin`, 'POST', { pinned: true })).comment.version };
+      case 'unpin': return { said: 'הנעיצה בוטלה', change: { pinned: false }, send: async () => (await send(`/v1/admin/comments/${id}/pin`, 'POST', { pinned: false })).comment.version };
       case 'keep': return { said: 'התגובה נשארה באתר', change: { open_reports_count: 0 }, send: async () => (await send(`/v1/admin/comments/${id}/dismiss-reports`, 'POST', {})).comment.version };
       case 'resolve': return move('resolved', 'סומן כטופל');
       case 'later': return move('in_progress', 'נשאר ברשימה, מסומן בטיפול');
@@ -1796,7 +1834,9 @@
       case 'reopen': return move('new', 'חזר לרשימה');
       case 'edit': return x.kind === 't'
         ? answer('התשובה עודכנה', `edit:${x.key}`)
-        : { said: 'התשובה עודכנה', draft: `edit:${x.key}`, change: { body: text }, send: async () => (await send(`/v1/comments/${id}`, 'PATCH', { body: text })).comment.version };
+        : adminIsOwn(x)
+          ? { said: 'התשובה עודכנה', draft: `edit:${x.key}`, change: { body: text }, send: async () => (await send(`/v1/comments/${id}`, 'PATCH', { body: text })).comment.version }
+          : { said: 'נוסח התגובה עודכן', draft: `edit:${x.key}`, change: { body: text }, send: async () => (await send(`/v1/admin/comments/${id}/moderation`, 'POST', { status: x.status, body: text })).comment.version };
       case 'reply': {
         if (x.kind === 't') return answer(x.site_reply ? 'התשובה מופיעה אצלם באתר' : 'התשובה נשמרה', x.key);
         const replyId = `${x.key}\n${text}`;
@@ -1838,6 +1878,8 @@
     const prev = { ...x };
     const draft = plan.draft ? adminDrafts.get(plan.draft) ?? text : null;
 
+    const prevPinned = plan.unpinOthers ? adminItems.filter((i) => i.kind === 'c' && i.lesson_id === x.lesson_id && i.key !== x.key && i.pinned).map((i) => i.key) : [];
+    for (const k of prevPinned) { const other = adminFind(k); if (other) other.pinned = false; }
     Object.assign(x, plan.change);
     if (plan.add) adminItems.push(plan.add);
     if (plan.draft) adminDrafts.delete(plan.draft);
@@ -1848,6 +1890,7 @@
       revert() {
         const cur = adminFind(x.key);
         if (cur) Object.assign(cur, prev);
+        for (const k of prevPinned) { const other = adminFind(k); if (other) other.pinned = true; }
         if (plan.add) adminItems = adminItems.filter((i) => i.key !== plan.add.key);
         if (plan.draft) adminDrafts.set(plan.draft, draft);
       },
@@ -2001,6 +2044,8 @@
     return [
       x.media_path && { icon: 'book', label: 'פתיחת השיעור', href: `/?open_comments=${encodeURIComponent(x.media_path)}` },
       sameLesson > 1 && { icon: 'search', label: `כל התגובות על השיעור (${sameLesson})`, run: () => { closeAdminConv(); setAdminSearch(true); admQuery.value = adminTopic(x); renderAdmin(); } },
+      !isRabbi && !x.parent_id && x.status === 'published' && { icon: 'check', label: x.pinned ? 'ביטול הנעיצה' : 'נעיצה בראש השיעור', run: () => adminAct(x.pinned ? 'unpin' : 'pin', x, { stay: true }) },
+      !isRabbi && !adminIsOwn(x) && { icon: 'edit', label: 'עריכת נוסח התגובה', run: () => startAdminEdit(x.key) },
       ...extra,
       !isRabbi && group !== 'hidden' && { icon: 'x', label: 'הסתרה', run: () => adminAct('hide', x) },
       !isRabbi && x.status === 'hidden' && { icon: 'trash', label: 'מחיקה לצמיתות', danger: true, ask: 'בטוח? אי אפשר לבטל', run: () => deleteAdminComment(x) },
@@ -2038,9 +2083,51 @@
     }
   }
 
+  async function syncAdminPushStatus() {
+    if (LOCAL_MODE || !pushOk() || Notification.permission !== 'granted') { adminPushOn = false; return; }
+    try {
+      const sub = await pushSub();
+      if (!sub) { adminPushOn = false; return; }
+      const res = await apiFetch('/v1/admin/push/status', { method: 'POST', headers: getAdminHeaders(), body: { endpoint: sub.endpoint } });
+      adminPushOn = Boolean(res?.active);
+    } catch { adminPushOn = false; }
+  }
+
+  async function toggleAdminPush() {
+    if (!pushOk()) { showAdminToast('הדפדפן הזה לא תומך בהתראות.', '', null, 5000); return; }
+    try {
+      if (adminPushOn) {
+        const sub = await pushSub();
+        if (sub) await apiFetch('/v1/admin/push', { method: 'DELETE', headers: getAdminHeaders(), body: { endpoint: sub.endpoint } });
+        adminPushOn = false;
+        showAdminToast('התראות הניהול כובו במכשיר הזה', '', null, 4000);
+        return;
+      }
+      const vapid = (await ensureConfig())?.vapid_public_key;
+      if (!vapid) { showAdminToast('ההתראות עוד לא זמינות בשרת.', '', null, 5000); return; }
+      if ((await Notification.requestPermission()) !== 'granted') { showAdminToast('ההתראות חסומות בדפדפן הזה.', '', null, 5000); return; }
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('הדפדפן לא הכין את ההתראות. כדאי לרענן ולנסות שוב.')), 10000))]);
+      const want = keyBytes(vapid);
+      let sub = await reg.pushManager.getSubscription(), created = false;
+      if (sub && sub.options?.applicationServerKey && !sameKey(sub.options.applicationServerKey, want)) { await sub.unsubscribe(); sub = null; }
+      if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want }); created = true; }
+      try {
+        await apiFetch('/v1/admin/push', { method: 'POST', headers: getAdminHeaders(), body: { subscription: sub.toJSON() } });
+      } catch (err) {
+        if (created) await sub.unsubscribe().catch(() => {});
+        throw err;
+      }
+      adminPushOn = true;
+      showAdminToast('התראות ניהול הופעלו במכשיר הזה', '', null, 4000);
+    } catch (e) {
+      showAdminToast(e.status ? e.message : e.message?.match(/[א-ת]/) ? e.message : 'לא הצלחנו להפעיל התראות בדפדפן הזה.', '', null, 6000);
+    }
+  }
+
   $('#adminMainMenuBtn')?.addEventListener('click', (e) => openAdminMenu(e.currentTarget, [
     { icon: 'cont', label: 'רענון הרשימה', run: () => { commitAdminOp(); adminSaving.then(refreshAdminBadge).then(() => { if (adminLoadError) showAdminToast(adminLoadError, '', null, 5000); }); } },
     { icon: adminPrefs().oldFirst ? 'down' : 'up', label: adminPrefs().oldFirst ? 'החדש קודם' : 'הישן קודם', run: () => { adminPrefs({ oldFirst: !adminPrefs().oldFirst }); admRows.scrollTop = 0; renderAdminList(); } },
+    !LOCAL_MODE && pushOk() && productionConfig?.vapid_public_key && { icon: 'bell', label: adminPushOn ? 'כיבוי התראות ניהול' : 'הפעלת התראות ניהול', run: toggleAdminPush },
     getCurrentRole() === 'admin' && { icon: 'download', label: 'הורדת גיבוי', run: exportAdminBackup },
     { icon: document.documentElement.dataset.theme === 'day' ? 'moon' : 'sun', label: document.documentElement.dataset.theme === 'day' ? 'מצב לילה' : 'מצב יום', run: () => $('#themeBtn')?.click() },
     { icon: 'home', label: 'חזרה לאתר', run: () => closeAdmin() },
@@ -2101,6 +2188,7 @@
     }
     renderAdmin();
     if (!adminOp && !adminInflight) refreshAdminBadge();
+    syncAdminPushStatus();
   }
 
   function closeAdmin(fromPop = false) {
@@ -2135,8 +2223,20 @@
 
   adminOpenBtn?.addEventListener('click', (e) => openAdmin(e.currentTarget));
 
-  // Escape: במסך הניהול סוגר תפריט, חיפוש או עריכה, אבל לא את המסך עצמו; בשאר החלוניות סוגר אותן
+  // Escape: במסך הניהול סוגר תפריט, חיפוש או עריכה, אבל לא את המסך עצמו; חצים למעלה/למטה עוברים ברשימה
   document.addEventListener('keydown', (e) => {
+    if (!adminLayer.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && admMenu.hidden && !document.activeElement?.matches('input, textarea, select')) {
+      const list = adminVisible();
+      if (!list.length) return;
+      e.preventDefault();
+      const idx = list.findIndex((i) => i.key === adminCur);
+      const next = list[idx < 0 ? 0 : Math.max(0, Math.min(list.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (next && next.key !== adminCur) {
+        openAdminItem(next.key);
+        $$('[data-key]', admRows).find((r) => r.dataset.key === next.key)?.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
     if (e.key !== 'Escape') return;
     if (!adminLayer.hidden) {
       e.preventDefault();
@@ -2379,6 +2479,7 @@
         const d = e.data || {};
         if (d.type === 'shiurim-open') openFromPush(d.url, d.focus, d.root);
         if (d.type === 'shiurim-inbox') { inboxAt = 0; refreshInbox(true); }
+        if (d.type === 'shiurim-admin' && isLocalOrAdmin()) { refreshAdminBadge(); if (adminLayer.hidden && location.pathname.startsWith('/manage')) openAdmin(); }
       });
       window.addEventListener('pageshow', e => { if (e.persisted) refreshIdentity(); });
     }

@@ -91,7 +91,9 @@ self.addEventListener('push', (e) => {
       body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', dir: 'rtl', lang: 'he',
       tag: d.tag || undefined, data: { url: d.url || '/#/inbox', focus: d.focus || null, root: d.root || null },
     });
-    for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'shiurim-inbox' });
+    for (const c of await self.clients.matchAll({ type: 'window' })) {
+      c.postMessage({ type: (d.url || '').startsWith('/manage') ? 'shiurim-admin' : 'shiurim-inbox' });
+    }
   })());
 });
 
@@ -100,10 +102,15 @@ self.addEventListener('notificationclick', (e) => {
   const { url = '/#/inbox', focus = null, root = null } = e.notification.data || {};
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const win = wins.find(c => { const u = new URL(c.url); return u.origin === self.location.origin && (u.pathname === '/' || u.pathname === '/index.html'); });
+    const wantAdmin = url.startsWith('/manage');
+    const win = wins.find(c => {
+      const u = new URL(c.url);
+      if (u.origin !== self.location.origin) return false;
+      return wantAdmin ? u.pathname.startsWith('/manage') : (u.pathname === '/' || u.pathname === '/index.html');
+    });
     if (win) {
       await win.focus();
-      win.postMessage({ type: 'shiurim-open', url, focus, root });
+      win.postMessage({ type: wantAdmin ? 'shiurim-admin' : 'shiurim-open', url, focus, root });
       return;
     }
     const to = new URL(url, self.location.origin);

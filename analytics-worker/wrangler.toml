@@ -24,7 +24,7 @@ database_id = "46d96a4a-0666-4850-9eed-b646efdc4210"
 migrations_dir = "migrations"
 
 [observability]
-enabled = false
+enabled = true
 
 # הסיסמה ללוח הבקרה נשמרת כסוד (לא בקובץ):  npx wrangler secret put DASHBOARD_PASSWORD
 
