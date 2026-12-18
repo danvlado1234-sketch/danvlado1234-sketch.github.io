@@ -342,7 +342,7 @@ body.has-bar .main{ padding-bottom: 156px; }
   .bar-ctl{ flex-direction: column; gap: 2px; justify-content: center; }
   .bar-btns{ gap: 4px; }
   .bar-btns .ib{ width: 38px; height: 38px; }
-  .bar-btns .ib .i{ width: 22px; height: 22px; }
+  .bar-btns .inb .i{ width: 22px; height: 22px; }
   .bar-btns .playbtn{ width: 38px; height: 38px; margin: 0 6px; }
   .hide-mob{ display: inline-grid !important; }
   .bar-end.hide-mob, .bar-scrub.hide-mob{ display: flex !important; }
@@ -438,7 +438,7 @@ input[type=range]::-moz-range-thumb{ width: 13px; height: 13px; border: 0; borde
 .opt#npCont[aria-pressed="true"]{ color: var(--accent); }
 .np-ctl{ display: flex; align-items: center; justify-content: space-between; margin-top: clamp(10px, 2.4vh, 22px); }
 .np-ctl .ib{ color: var(--text); width: 52px; height: 52px; }
-.np-ctl .ib .i{ width: 30px; height: 30px; }
+.np-ctl .inb .i{ width: 30px; height: 30px; }
 .np-ctl .ib.mid .i{ width: 36px; height: 36px; stroke-width: 1.8; }
 .np-ctl .ib:disabled{ opacity: 0.3; cursor: default; }
 .np-play{ width: 76px; height: 76px; border-radius: 99px; display: grid; place-items: center; color: var(--text); transition: transform .16s var(--ease), background .2s; }
@@ -542,7 +542,7 @@ input[type=range]::-moz-range-thumb{ width: 13px; height: 13px; border: 0; borde
 .dock-head{ display: flex; align-items: center; gap: 2px; }
 .dock-head b{ flex: 1; min-width: 0; font-weight: 700; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock-head .ib{ width: 40px; height: 40px; color: var(--text); }
-.dock-head .ib .i{ width: 22px; height: 22px; }
+.dock-head .inb .i{ width: 22px; height: 22px; }
 .dock-scroll{ overflow-y: auto; min-height: 0; scrollbar-width: none; }
 .dock-cover{ width: 100%; border-radius: 10px; cursor: zoom-in; box-shadow: 0 18px 40px -14px oklch(0 0 0 / 0.6); transition: transform .3s var(--ease); }
 @media (hover: hover){ .dock-cover:hover{ transform: scale(1.01); } }
@@ -552,7 +552,7 @@ input[type=range]::-moz-range-thumb{ width: 13px; height: 13px; border: 0; borde
 .dock-play{ display: none; }
 .dock-ctl{ display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .dock-ctl .ib{ color: var(--text); width: 50px; height: 50px; }
-.dock-ctl .ib .i{ width: 28px; height: 28px; }
+.dock-ctl .inb .i{ width: 28px; height: 28px; }
 .dock-ctl .ib.mid .i{ width: 34px; height: 34px; stroke-width: 1.8; }
 .dock-ctl .ib:disabled{ opacity: 0.3; }
 .dock-ctl .np-play{ width: 66px; height: 66px; }
@@ -1904,3 +1904,45 @@ body.has-bar .inv{ bottom: calc(var(--bar-h) + 24px); }
 .ct-g{ min-height: 40px; color-scheme: light; }
 .foot a{ display: inline-flex; align-items: center; min-height: 44px; font-size: 0.8125rem; color: var(--text-3); } .foot a:hover{ color: var(--text); }
 .ct-ua{ display: flex; gap: 4px; } .ct-ua button{ min-height: 44px; padding: 0 12px; border-radius: 22px; font-size: 0.9375rem; color: var(--text-2); } .ct-ua button:hover{ color: var(--text); background: var(--soft); }
+
+/* התיבה האישית (18.12.2026, מ-239): פעמון ליד יצירת קשר, ודף שמשתמש בכלים של יצירת קשר */
+.contact-trigger.inbox-trigger{ position: relative; width: 36px; padding: 0; margin-inline-start: -8px; }
+.contact-trigger.inbox-trigger span{ display: none; }
+.inbox-trigger .cmt-badge{ position: absolute; top: -4px; inset-inline-end: -5px; min-width: 18px; height: 18px; padding: 0 4px; font-size: 0.6875rem; box-shadow: 0 0 0 2px var(--bg); }
+.inbox-trigger .cmt-badge[hidden]{ display: none; }
+@media (max-width: 1023px){ .contact-trigger.inbox-trigger{ order: 2; margin-inline-start: -6px; } }
+/* טלפון צר: כשהפעמון מוצג, יום/לילה הוא סמל בלבד והרווחים קטנים, כדי שהכול יישאר בשורה אחת גם ברוחב 360.
+   אם גם "התקנה" מוצג, הכפתורים קטנים מעט והשם קטן מעט (המילה "התקנה" נשארת, לפי ההחלטה מ-26.10) */
+@media (max-width: 479px){
+  #top:has(> .inbox-trigger:not([hidden])){ column-gap: 12px; }
+  #top .contact-trigger.inbox-trigger{ margin-inline-start: -6px; }
+  #top:has(> .inbox-trigger:not([hidden])) #themeBtn{ width: 36px; padding: 0; justify-content: center; margin-inline-start: -6px; }
+  #top:has(> .inbox-trigger:not([hidden])) #themeBtn span{ display: none; }
+  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])){ column-gap: 4px; }
+  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) :is(.inbox-trigger, .install-btn, #themeBtn){ margin-inline-start: 0; }
+  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) :is(.contact-trigger, #themeBtn){ width: 32px; height: 32px; }
+  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) .install-btn{ height: 32px; padding: 0 6px; gap: 3px; }
+  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) .brand-word{ font-size: 1.1rem; }
+  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) .brand-sub{ font-size: .82rem; }
+}
+.inb .ct-p{ display: grid; gap: 12px; }
+.inb .ct-u{ margin: 0; }
+.inb-push:not([hidden]){ display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--soft); }
+.inb-pt{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.inb-pt p{ flex: 1 1 220px; line-height: 1.5; color: var(--text); }
+.inb .inb-pt .yt-btn{ min-height: 44px; }
+.inb-on{ display: flex; align-items: center; gap: 8px; } .inb-on .i{ flex: none; width: 18px; height: 18px; color: var(--accent); }
+.inb-l{ display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.inb-i > a, .inb-i > div{ display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 12px 10px; margin-inline: -10px; border-radius: 12px; color: inherit; text-decoration: none; transition: background .2s; }
+@media (hover: hover){ .inb-i > a:hover{ background: var(--soft); } }
+.inb-ic{ display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--soft); }
+.inb-ic .i{ width: 18px; height: 18px; color: var(--text-2); }
+.inb-i.is-new .inb-ic{ background: var(--accent); } .inb-i.is-new .inb-ic .i{ color: var(--accent-ink); }
+.inb-b{ display: grid; gap: 3px; min-width: 0; }
+.inb-b b{ font-weight: 700; line-height: 1.4; }
+.inb-t{ line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.inb-q{ overflow: hidden; font-size: 0.9375rem; color: var(--text-2); white-space: nowrap; text-overflow: ellipsis; }
+.inb-b small{ font-size: 0.875rem; color: var(--text-3); }
+.inb-new{ align-self: center; padding: 2px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 0.75rem; font-style: normal; font-weight: 700; }
+.inb-none{ padding: 10px 0; line-height: 1.6; color: var(--text-2); }
+.yt-c.is-seek{ border-radius: 12px; background: color-mix(in oklch, var(--accent) 14%, transparent); box-shadow: 0 0 0 8px color-mix(in oklch, var(--accent) 14%, transparent); transition: background .8s, box-shadow .8s; }

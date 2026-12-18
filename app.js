@@ -678,7 +678,7 @@
   function routeMeta(h = location.hash) {
     const { a, b, c, bad, nh } = parseHash(h);
     if (bad || !a || a === 'admin') return { a: '', b: '', c: '', nh: '#/', depth: 0, key: 'home' };
-    if (['mishna', 'parasha', 'moadim', 'search', 'library', 'contact'].includes(a) || (a === 'iyun' && !b)) {
+    if (['mishna', 'parasha', 'moadim', 'search', 'library', 'contact', 'inbox'].includes(a) || (a === 'iyun' && !b)) {
       return { a, b: '', c: '', nh, depth: 1, key: a };
     }
     if (a === 's') return { a, b, c: '', nh, depth: 4, key: `s/${b}` };
@@ -825,6 +825,7 @@
     else if (a === 'p') html = groupPage(b, false, c === 'week');
     else if (a === 's' && has(byId, b)) html = window.ShiurimLesson.page(b);
     else if (a === 'contact') html = '<div id="contactPage"></div>';
+    else if (a === 'inbox') html = '<div id="inboxPage"></div>';
     else if (a === 'seder') html = sederPage(b);
     else if (a === 'book' && has(CHUMASH, b)) html = `<a class="up-link" href="#/parasha">${icon('prev')}פרשת השבוע</a><h1 class="page-title">חומש ${esc(b)}</h1><p class="note">${CHUMASH[b].length} פרשות · כל הפרשות מופיעות — גם מה שעוד לא הוקלט.</p><br>
       <div class="grid sq-grid">${CHUMASH[b].map(t => groups[t] ? squareCard(groups[t]) : ghostSq(t, `פרשת ${t}`)).join('')}</div>`;
@@ -1367,6 +1368,7 @@
 
   // חיבור יצירת קשר (פרטי) ותגובות על שיעורים (ציבורי) למודול הקהילה (community.js)
   $('#contactOpen')?.addEventListener('click', () => navigate('#/contact'));
+  $('#inboxOpen')?.addEventListener('click', () => navigate('#/inbox'));
   $$('[data-feedback]').forEach(b => b.addEventListener('click', () => window.ShiurimLesson.openComments(nowId)));
 
   function toggle() { if (!nowId) return; audio.paused ? audio.play().catch(() => {}) : audio.pause(); }

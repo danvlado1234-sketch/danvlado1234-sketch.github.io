@@ -250,7 +250,7 @@
 
   // לכל בקשה יש מגבלת זמן: שרת או סינון שלא עונים נגמרים בהודעה ובאפשרות לנסות שוב, לא ב"טוען" אינסופי.
   // err.status חסר = לא הגיעה תשובה. שליחה חוזרת בטוחה, כי מפתח השליחה (Idempotency-Key) נשמר.
-  const READ_POSTS = ['/v1/lessons/resolve', '/v1/comment-counts/by-media', '/v1/tickets/lookup', '/v1/account/tickets'];
+  const READ_POSTS = ['/v1/lessons/resolve', '/v1/comment-counts/by-media', '/v1/tickets/lookup', '/v1/account/tickets', '/v1/inbox'];
   async function apiFetch(path, { method = 'GET', body, headers = {}, keepalive = false, timeout = method === 'GET' || READ_POSTS.includes(path) ? 12000 : 20000 } = {}) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
@@ -510,6 +510,24 @@
     return `<article class="yt-th" data-th="${esc(c.id)}">${commentHtml(c, c.id)}<div class="yt-rs">${after ? '' : toggle}${shown.map((x) => commentHtml(x, c.id, true)).join('')}${after ? toggle : ''}</div><div class="yt-slot"></div></article>`;
   }
 
+  // מהתיבה אל תגובה מסוימת: פותחים את השרשור שלה, גוללים אליה ומדגישים אותה לרגע
+  let seekTo = null;
+  function seekComment(media, id, root) {
+    if (!media || !id) return;
+    seekTo = { media, id };
+    if (root) unfolded.add(root);
+    setTimeout(() => draw(media), 0); // אם התגובות כבר מוצגות
+  }
+  function seek(id, list) {
+    if (!seekTo || seekTo.media !== id) return;
+    const node = $$('.yt-c', list).find((n) => n.dataset.c === seekTo.id);
+    if (!node) { if (threads.get(id)?.items) seekTo = null; return; } // אולי בעמוד קודם של התגובות
+    seekTo = null;
+    node.classList.add('is-seek');
+    setTimeout(() => node.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }), 80);
+    setTimeout(() => node.classList.remove('is-seek'), 2800);
+  }
+
   const drawn = new WeakMap();
   // מציירים מחדש רק שרשור שהשתנה, ותשובה שנכתבת בתוכו עוברת איתו
   function draw(id) {
@@ -531,10 +549,11 @@
     else if (!items.length) nodes.push(el('<p class="yt-none">עוד אין תגובות על השיעור הזה. אפשר להיות הראשונים.</p>'));
     else if (state.next) nodes.push(el(`<button type="button" class="yt-btn is-soft yt-more" data-older${state.more ? ' disabled' : ''}>${state.more ? 'טוען' : 'תגובות קודמות'}</button>`));
     const now = [...list.children];
-    if (now.length === nodes.length && now.every((node, i) => node === nodes[i])) return;
+    if (now.length === nodes.length && now.every((node, i) => node === nodes[i])) { seek(id, list); return; }
     const focused = list.contains(document.activeElement) ? document.activeElement : null;
     list.replaceChildren(...nodes);
     if (focused && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
+    seek(id, list);
   }
 
   // ---- טעינה ----
@@ -648,7 +667,7 @@
           headers: { ...(team ? getAdminHeaders() : {}), 'Idempotency-Key': sendKey },
           body: {
             lesson_id: lessonId, parent_id: reply?.root || null, display_name: name, body,
-            publish_immediately: Boolean(team), challenge_token: await makeChallengeToken('comment_create', form),
+            publish_immediately: Boolean(team), challenge_token: await makeChallengeToken('comment_create', form), owner_key: inboxKey(true),
           },
         });
         drafts.delete(key);
@@ -926,6 +945,7 @@
         window.google?.accounts?.id?.disableAutoSelect?.();
         setAccount(null);
         changed();
+        signedChange();
       });
       $('[data-del]', box).addEventListener('click', async (e) => {
         const btn = e.currentTarget;
@@ -935,6 +955,7 @@
           await accountFetch('/v1/account', { method: 'DELETE' });
           setAccount(null);
           changed();
+          signedChange();
           app?.toast?.('החשבון נמחק');
         } catch (err) {
           if (!account) { changed(); return; }
@@ -957,10 +978,11 @@
       callback: async ({ credential }) => {
         say2('');
         try {
-          const res = await apiFetch('/v1/account/session', { method: 'POST', body: { credential, references: loadMyTickets().map((t) => t.reference) } });
+          const res = await apiFetch('/v1/account/session', { method: 'POST', body: { credential, references: loadMyTickets().map((t) => t.reference), owner_key: inboxKey() } });
           setAccount({ token: res.token, name: res.account.name, email: res.account.email });
           saveMyTickets([]); // מעכשיו הן בחשבון
           changed();
+          signedChange();
         } catch (err) {
           say2(err.message);
         }
@@ -1128,6 +1150,7 @@
           body: {
             category, ...(topic === 'question' && { topic }), body, sender_name: who.value.trim() || null, contact: contact || null, no_reply: no.checked,
             site_reply: !no.checked && saveMyTickets(loadMyTickets()), // האם הדפדפן מצליח לזכור את הפנייה
+            ...(!no.checked && { owner_key: inboxKey(true) }), // התשובה תגיע גם לתיבה
             challenge_token: token,
           },
         });
@@ -1136,7 +1159,7 @@
         ticketKey = newUuid();
         text.value = '';
         show();
-        sent.innerHTML = `<small>${ic('check')}<span>${no.checked ? 'קיבלנו, תודה שכתבתם.' : 'קיבלנו. כשתהיה תשובה היא תופיע כאן, תחת "הפניות שלי", ויהיה סימון על "יצירת קשר".'}</span></small>`;
+        sent.innerHTML = `<small>${ic('check')}<span>${no.checked ? 'קיבלנו, תודה שכתבתם.' : 'קיבלנו. כשתהיה תשובה היא תופיע כאן, תחת "הפניות שלי", וגם בתיבה שבפעמון למעלה.'}</span></small>`;
         sent.hidden = false;
         showMyTickets(my);
         if (sent.isConnected) sent.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' });
@@ -2131,6 +2154,208 @@
 
   installSheetGesture(feedback, closeMailConfirm);
 
+  // ---------- 4ב. התיבה האישית (דניאל, 18.12.2026, מ-239) ----------
+  // מה מגיע לתיבה: תשובה לתגובה שלכם, תגובה שלכם שאושרה, ותשובה לפנייה שלכם. פעמון ליד "יצירת קשר" מראה כמה חדשות יש.
+  // מי שלא נכנס לחשבון מזוהה במפתח אקראי שנוצר כשכותבים בפעם הראשונה; השרת שומר רק טביעה שלו.
+  const INBOX_KEY = 'shiurim.inboxKey';
+  function inboxKey(create) {
+    let k = null;
+    try { k = localStorage.getItem(INBOX_KEY); } catch {}
+    if (k && /^[A-Za-z0-9_-]{32,64}$/.test(k)) return k;
+    if (!create) return null;
+    k = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    try { localStorage.setItem(INBOX_KEY, k); } catch { return null; }
+    if (inboxBtn) inboxBtn.hidden = false;
+    return k;
+  }
+
+  const inboxBtn = $('#inboxOpen'), inboxBadge = $('#inboxBadge');
+  // הפעמון מופיע רק למי שכתב כאן משהו (או נכנס לחשבון): לפני כן אין מה לחכות לו בתיבה
+  const showBell = () => { if (inboxBtn && (account || inboxKey() || loadMyTickets().length)) inboxBtn.hidden = false; };
+  let inboxAt = 0, inboxBusy = null;
+  function setInboxBadge(n) {
+    if (!inboxBadge) return;
+    inboxBadge.textContent = n > 9 ? '9+' : String(n);
+    inboxBadge.hidden = n <= 0;
+    inboxBtn?.setAttribute('aria-label', n > 0 ? `התיבה שלי, ${n === 1 ? 'הודעה חדשה אחת' : `${n} הודעות חדשות`}` : 'התיבה שלי');
+  }
+  async function inboxFetch(seen) {
+    const tickets = account ? [] : loadMyTickets().map((t) => t.reference);
+    const key = inboxKey(tickets.length > 0);
+    if (!key && !account) return { items: [], unread: 0 };
+    const body = { owner_key: key, seen, ...(tickets.length && { references: tickets }) };
+    return account ? accountFetch('/v1/inbox', { method: 'POST', body }) : apiFetch('/v1/inbox', { method: 'POST', body });
+  }
+  // בעליית האתר, כשחוזרים אליו, וכל חמש דקות כשהוא פתוח. הודעה קטנה רק על מה שעוד לא הודענו עליו
+  async function refreshInbox(force) {
+    showBell();
+    if (LOCAL_MODE || (!force && (document.hidden || Date.now() - inboxAt < 60000))) return;
+    inboxAt = Date.now();
+    inboxBusy ||= (async () => {
+      try {
+        const { items = [], unread = 0 } = await inboxFetch(false);
+        if ($('.inb')) { setInboxBadge(0); return; } // התיבה פתוחה עכשיו
+        setInboxBadge(unread);
+        const told = new Set(kept.get('shiurim.inboxTold', []));
+        const fresh = items.filter((x) => x.unread && !told.has(x.key));
+        if (fresh.length) {
+          app?.toast?.(fresh.length === 1 ? inboxTitle(fresh[0]) : `יש לכם ${fresh.length} הודעות חדשות בתיבה`);
+          kept.set('shiurim.inboxTold', [...fresh.map((x) => x.key), ...told].slice(0, 80));
+        }
+      } catch {
+        // תקלת רשת: ננסה בפעם הבאה
+      } finally {
+        inboxBusy = null;
+      }
+    })();
+    return inboxBusy;
+  }
+
+  const inboxTitle = (x) => (x.kind === 'reply' ? `${x.who} השיב לתגובה שלכם` : x.kind === 'approved' ? 'התגובה שלכם אושרה ומופיעה באתר' : 'יש תשובה לפנייה שלכם');
+
+  // ---- התראות דפדפן ----
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const onIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const keyBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+  const sameKey = (a, b) => { const x = new Uint8Array(a); return x.length === b.length && x.every((v, i) => v === b[i]); };
+  async function pushSub() {
+    if (!pushOk()) return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return reg ? reg.pushManager.getSubscription() : null;
+  }
+  async function savePush(sub) {
+    const body = { owner_key: inboxKey(true), subscription: sub.toJSON() };
+    await (account ? accountFetch : apiFetch)('/v1/push/subscription', { method: 'POST', body });
+    kept.set('shiurim.pushSync', Date.now());
+  }
+  async function enablePush() {
+    const vapid = (await ensureConfig())?.vapid_public_key;
+    if (!vapid) throw new Error('ההתראות עוד לא זמינות באתר.');
+    if ((await Notification.requestPermission()) !== 'granted') return false;
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('הדפדפן לא הכין את ההתראות. כדאי לרענן את הדף ולנסות שוב.')), 10000))]);
+    const want = keyBytes(vapid);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && sub.options?.applicationServerKey && !sameKey(sub.options.applicationServerKey, want)) { await sub.unsubscribe(); sub = null; }
+    sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+    await savePush(sub);
+    return true;
+  }
+  async function disablePush() {
+    const sub = await pushSub();
+    if (!sub) return;
+    apiFetch('/v1/push/subscription', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {});
+    await sub.unsubscribe();
+  }
+  // אחרי כניסה ויציאה, ופעם ביום: השרת יודע לאיזה חשבון שייך המכשיר
+  async function syncPush(force) {
+    try {
+      if (!pushOk() || Notification.permission !== 'granted') return;
+      if (!force && Date.now() - (kept.get('shiurim.pushSync', 0) || 0) < 864e5) return;
+      const sub = await pushSub();
+      if (sub) await savePush(sub);
+    } catch {}
+  }
+  function signedChange() {
+    syncPush(true);
+    inboxAt = 0;
+    refreshInbox(true);
+  }
+
+  async function renderPush(box) {
+    const vapid = (await ensureConfig())?.vapid_public_key;
+    if (!vapid || !box.isConnected) return;
+    let html;
+    if (!pushOk()) {
+      html = onIOS() && !installed()
+        ? '<p>באייפון ההתראות פועלות אחרי שמוסיפים את האתר למסך הבית: כפתור השיתוף, ואז "הוספה למסך הבית". אחר כך פותחים מהסמל ומפעילים כאן.</p>'
+        : '<p>הדפדפן הזה לא מקבל התראות. התשובות יחכו לכם כאן.</p>';
+    } else if (Notification.permission === 'denied') {
+      html = '<p>ההתראות חסומות בדפדפן הזה. אפשר לאפשר אותן בהגדרות האתר, בסמל שליד הכתובת.</p>';
+    } else if (Notification.permission === 'granted' && (await pushSub())) {
+      html = `<p class="inb-on">${ic('check')}<span>התראות פועלות במכשיר הזה.</span></p><button type="button" class="yt-btn is-quiet" data-off>כיבוי</button>`;
+    } else {
+      html = '<p>רוצים לדעת כשעונים לכם, גם כשהאתר סגור?</p><button type="button" class="yt-btn is-main" data-on>הפעלת התראות</button>';
+    }
+    if (!box.isConnected) return;
+    box.innerHTML = `<div class="inb-pt">${html}</div><p class="yt-err" role="alert" hidden></p>`;
+    box.hidden = false;
+    const err = $('.yt-err', box);
+    $('[data-on]', box)?.addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      try {
+        if (await enablePush()) app?.toast?.('ההתראות הופעלו');
+      } catch (error) {
+        say(err, error.status ? error.message : error.message?.match(/[א-ת]/) ? error.message : 'לא הצלחנו להפעיל התראות בדפדפן הזה.');
+      }
+      renderPush(box).then(() => { if (!err.hidden) say($('.yt-err', box), err.textContent); });
+    });
+    $('[data-off]', box)?.addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      try { await disablePush(); } catch {}
+      renderPush(box);
+    });
+  }
+
+  // ---- הדף ----
+  function inboxRow(x) {
+    const it = x.media_path && app?.byId?.[x.media_path];
+    const where = x.kind === 'ticket' ? 'יצירת קשר' : it ? window.ShiurimLesson.name(it) : '';
+    const text = x.kind === 'approved' ? '' : `<span class="inb-t" dir="auto">${esc(x.body)}</span>`;
+    const quote = x.kind === 'approved' ? x.body : x.context;
+    const inner = `<span class="inb-ic" aria-hidden="true">${ic(x.kind === 'approved' ? 'check' : 'chat')}</span>
+      <span class="inb-b"><b>${esc(inboxTitle(x))}</b>${text}${quote ? `<span class="inb-q" dir="auto">${x.kind === 'ticket' ? 'הפנייה שלכם: ' : x.kind === 'reply' ? 'התגובה שלכם: ' : ''}${esc(quote)}</span>` : ''}
+        <small>${esc(where)}${where ? ' · ' : ''}<time datetime="${esc(x.at)}">${ago(x.at)}</time></small></span>${x.unread ? '<i class="inb-new">חדש</i>' : ''}`;
+    if (x.kind === 'ticket') return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="#/contact">${inner}</a></li>`;
+    if (!it) return `<li class="inb-i${x.unread ? ' is-new' : ''}"><div>${inner}</div></li>`;
+    return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="${esc(window.ShiurimLesson.href(x.media_path))}" data-seek="${esc(x.comment_id)}" data-root="${esc(x.root_id || '')}" data-media="${esc(x.media_path)}">${inner}</a></li>`;
+  }
+
+  function mountInbox(host) {
+    const page = el(`<div class="ct inb"><h1 class="page-title">התיבה שלי</h1>
+      <section class="ct-p"><div class="inb-push" hidden></div>
+        <ul class="inb-l" aria-live="polite"><li class="inb-none" role="status">טוען</li></ul>
+        <div class="ct-u inb-u" hidden></div></section></div>`);
+    host.replaceWith(page);
+    setInboxBadge(0);
+    const list = $('.inb-l', page);
+    const again = () => { const h = el('<div id="inboxPage"></div>'); page.replaceWith(h); mountInbox(h); };
+    inboxFetch(true).then(({ items = [] }) => {
+      if (!list.isConnected) return;
+      list.innerHTML = items.length ? items.map(inboxRow).join('')
+        : '<li class="inb-none">עוד אין כאן כלום. כשיענו לתגובה שלכם, כשתגובה שלכם תאושר, או כשנענה לפנייה שלכם, זה יופיע כאן.</li>';
+      kept.set('shiurim.inboxTold', [...items.filter((x) => x.unread).map((x) => x.key), ...kept.get('shiurim.inboxTold', [])].slice(0, 80));
+    }).catch((err) => {
+      if (!list.isConnected) return;
+      list.innerHTML = `<li class="inb-none" role="alert">${esc(err.message)} <button type="button" class="yt-btn is-soft">לנסות שוב</button></li>`;
+      $('button', list).addEventListener('click', again);
+    });
+    list.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-seek]');
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      seekComment(a.dataset.media, a.dataset.seek, a.dataset.root);
+      window.ShiurimLesson.openComments(a.dataset.media);
+    });
+    renderPush($('.inb-push', page));
+    renderAccount($('.inb-u', page), again);
+  }
+
+  // פתיחה מההתראה: מהתיבה, מהודעה של sw.js כשהאתר פתוח, או מכתובת ?seek= כשהוא נפתח מחדש
+  function openFromPush(url, focus, root) {
+    let u;
+    try { u = new URL(url || '/#/inbox', location.origin); } catch { return; }
+    if (u.origin !== location.origin) return;
+    const m = u.hash.match(/^#\/s\/(.+)$/);
+    let media = null;
+    try { media = m && decodeURIComponent(m[1]); } catch {}
+    if (media && focus) seekComment(media, focus, root);
+    if (media && app?.byId?.[media]) window.ShiurimLesson.openComments(media);
+    else app?.navigate?.(u.hash || '#/inbox');
+    inboxAt = 0;
+    refreshInbox(true);
+  }
+
   // ---------- 5. אתחול וחיבור ל-app.js ----------
 
   function init(shiurimApp) {
@@ -2140,9 +2365,16 @@
         apiFetch('/v1/config').then(config => { productionConfig = config; }).catch(() => {}),
         refreshIdentity(),
       ]);
-      checkMyReplies();
+      refreshInbox(true); // התיבה סופרת גם תשובות לפניות (עד 18.12 הסימון היה על "יצירת קשר")
+      syncPush();
+      setInterval(() => refreshInbox(), 5 * 60000);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) refreshIdentity();
+        if (!document.hidden) { refreshIdentity(); refreshInbox(); }
+      });
+      navigator.serviceWorker?.addEventListener('message', (e) => {
+        const d = e.data || {};
+        if (d.type === 'shiurim-open') openFromPush(d.url, d.focus, d.root);
+        if (d.type === 'shiurim-inbox') { inboxAt = 0; refreshInbox(true); }
       });
       window.addEventListener('pageshow', e => { if (e.persisted) refreshIdentity(); });
     }
@@ -2158,6 +2390,10 @@
       const confirmToken = q.get('confirm') || '';
       try { history.replaceState(history.state, '', location.pathname + (location.hash && location.hash !== '#/' ? location.hash : '')); } catch {}
       openMailConfirm(confirmToken);
+    } else if (q.get('seek')) {
+      const focus = q.get('seek'), root = q.get('thread');
+      try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {}
+      setTimeout(() => openFromPush(location.href, focus, root), 80);
     } else if (q.get('open_comments')) {
       setTimeout(() => window.ShiurimLesson.openComments(q.get('open_comments')), 80);
     } else if (q.has('subscribe')) {
@@ -2195,6 +2431,8 @@
     onRoute() {
       const contact = $('#contactPage');
       if (contact) mountContact(contact);
+      const inbox = $('#inboxPage');
+      if (inbox) mountInbox(inbox);
       syncVisibleCommentBadges();
     },
     onNowChange() {

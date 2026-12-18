@@ -80,3 +80,34 @@ self.addEventListener('fetch', (e) => {
   }
   // כל השאר (קובצי השמע בענן, ספריא) - בלי התערבות
 });
+
+// ---- התראות מהתיבה האישית (18.12.2026, מ-239) ----
+// השרת שולח {title, body, url, focus, root, tag}. לחיצה פותחת את האתר במקום הנכון: חלון פתוח עובר לשם, ואם אין, נפתח חדש.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch {}
+  e.waitUntil((async () => {
+    await self.registration.showNotification(d.title || 'שיעורי הרב', {
+      body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', dir: 'rtl', lang: 'he',
+      tag: d.tag || undefined, data: { url: d.url || '/#/inbox', focus: d.focus || null, root: d.root || null },
+    });
+    for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'shiurim-inbox' });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { url = '/#/inbox', focus = null, root = null } = e.notification.data || {};
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = wins.find(c => new URL(c.url).origin === self.location.origin && !new URL(c.url).pathname.startsWith('/manage'));
+    if (win) {
+      await win.focus();
+      win.postMessage({ type: 'shiurim-open', url, focus, root });
+      return;
+    }
+    const to = new URL(url, self.location.origin);
+    if (focus) { to.searchParams.set('seek', focus); if (root) to.searchParams.set('thread', root); }
+    await self.clients.openWindow(to.href);
+  })());
+});
