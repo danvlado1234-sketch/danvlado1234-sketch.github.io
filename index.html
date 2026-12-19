@@ -38,10 +38,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Rubik:wght@400;500;600;700&family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261218f">
+<link rel="stylesheet" href="style.css?v=20261219a">
 <!-- live.js מתחיל להוריד את רשימות השיעורים במקביל לדף; app.js יורד מראש ורץ כשהן מוכנות -->
-<script src="live.js?v=20261218f" async></script>
-<link rel="preload" as="script" href="app.js?v=20261218f">
+<script src="live.js?v=20261219a" async></script>
+<link rel="preload" as="script" href="app.js?v=20261219a">
 <link rel="preconnect" href="https://shiurim-community.danvlado.workers.dev" crossorigin="use-credentials">
 </head>
 <body>
@@ -78,11 +78,8 @@
         <button class="chip" data-f="h">מועדים</button>
         <button class="chip" data-f="i">עיון</button>
       </div>
-      <button class="contact-trigger" id="contactOpen" aria-label="יצירת קשר" title="יצירת קשר">
-        <svg class="i" aria-hidden="true"><use href="#i-message"/></svg><span>יצירת קשר</span><b class="cmt-badge" id="contactReplyBadge" hidden>0</b>
-      </button>
-      <button class="contact-trigger inbox-trigger" id="inboxOpen" type="button" aria-label="התיבה שלי" title="התיבה שלי">
-        <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span>התיבה שלי</span><b class="cmt-badge" id="inboxBadge" hidden>0</b>
+      <button class="profile-trigger" id="inboxOpen" type="button" aria-label="האזור האישי" title="האזור האישי">
+        <span class="pf-av" id="profileAv" aria-hidden="true"><svg class="i"><use href="#i-user"/></svg></span><b class="cmt-badge" id="inboxBadge" hidden>0</b>
       </button>
       <button class="contact-trigger admin-trigger" id="adminOpen" type="button" hidden aria-haspopup="dialog" aria-controls="adminLayer" aria-label="ניהול תגובות ופניות" title="ניהול תגובות ופניות">
         <svg class="i" aria-hidden="true"><use href="#i-check"/></svg><span>ניהול</span><b class="cmt-badge" id="adminPendingBadge" hidden>0</b>
@@ -288,6 +285,7 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol>
     <symbol id="i-back15" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-7.8 4.5"/><path d="M13 3H9.4"/><path d="M11.4 1 9.4 3l2 2"/><text x="12" y="15.3" text-anchor="middle" font-size="7" font-weight="600" fill="currentColor" stroke="none" font-family="Rubik, sans-serif">15</text></symbol>
     <symbol id="i-fwd15" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 7.8 4.5"/><path d="M11 3h3.6"/><path d="M12.6 1l2 2-2 2"/><text x="12" y="15.3" text-anchor="middle" font-size="7" font-weight="600" fill="currentColor" stroke="none" font-family="Rubik, sans-serif">15</text></symbol>
     <symbol id="i-prev-track" viewBox="0 0 24 24"><path d="M19 5.2v13.6a.8.8 0 0 1-1.25.66L8.6 13a1.2 1.2 0 0 1 0-2l9.15-6.46A.8.8 0 0 1 19 5.2Z" fill="currentColor" stroke="none"/><rect x="5" y="5" width="2.4" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
@@ -320,10 +318,10 @@
   </defs>
 </svg>
 
-<script src="gen.js?v=20261218f"></script>
-<script src="community-config.js?v=20261218f"></script>
-<script src="lesson.js?v=20261218f"></script>
-<script src="community.js?v=20261218f"></script>
-<script src="analytics.js?v=20261218f"></script>
+<script src="gen.js?v=20261219a"></script>
+<script src="community-config.js?v=20261219a"></script>
+<script src="lesson.js?v=20261219a"></script>
+<script src="community.js?v=20261219a"></script>
+<script src="analytics.js?v=20261219a"></script>
 </body>
 </html>

@@ -298,7 +298,7 @@
   const routeName = r => {
     if (!r || r === '#/' || r === '#') return 'דף הבית';
     const p = r.replace(/^#\/?/, '').split('/');
-    const map = { search: 'חיפוש', library: 'הספרייה שלי', mishna: 'משנה', parasha: 'פרשת השבוע', moadim: 'מועדים', iyun: 'עיון', admin: 'ניהול', contact: 'יצירת קשר', inbox: 'התיבה שלי', fav: 'השמורים שלי', queue: 'התור' };
+    const map = { search: 'חיפוש', library: 'הספרייה שלי', mishna: 'משנה', parasha: 'פרשת השבוע', moadim: 'מועדים', iyun: 'עיון', admin: 'ניהול', contact: 'יצירת קשר', inbox: 'האזור האישי', fav: 'השמורים שלי', queue: 'התור' };
     if (p[0] === 'm') return `משנה · ${p[1] || ''}${p[2] ? ' פרק ' + p[2] : ''}`;
     if (p[0] === 'p') return `פרשה/מועד · ${p[1] || ''}`;
     if (p[0] === 's') return `תגובות · ${(p[p.length - 1] || '').replace(/\.\w+$/, '').replace(/_/g, ' ')}`;

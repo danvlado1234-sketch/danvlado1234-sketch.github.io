@@ -613,7 +613,7 @@ input[type=range]::-moz-range-thumb{ width: 13px; height: 13px; border: 0; borde
 .contact-trigger[hidden]{ display: none; }
 .contact-trigger .i{ width: 19px; height: 19px; color: #25d366; }
 .contact-trigger span{ display: none; }
-.contact-trigger:not([hidden]) ~ .install-btn, .contact-trigger:not([hidden]) ~ .theme-btn{ margin-inline-start: -8px; }
+:is(.profile-trigger, .contact-trigger):not([hidden]) ~ .install-btn, :is(.profile-trigger, .contact-trigger):not([hidden]) ~ .theme-btn{ margin-inline-start: -8px; }
 @media (hover: hover){ .contact-trigger:hover{ background: oklch(1 0 0 / 0.14); } }
 @media (min-width: 1024px){ .contact-trigger{ width: auto; padding: 0 12px; } .contact-trigger span{ display: inline; } }
 @media (max-width: 1023px){ .contact-trigger{ order: 2; } }
@@ -624,7 +624,7 @@ input[type=range]::-moz-range-thumb{ width: 13px; height: 13px; border: 0; borde
   #top .top-chips{ gap: 6px; }
   #top .top-chips .chip{ padding: 0 10px; }
   #top:has(> .install-btn:not([hidden])){ column-gap: 6px; }
-  #top:has(> .install-btn:not([hidden])) .contact-trigger ~ .install-btn{ margin-inline-start: 0; }
+  #top:has(> .install-btn:not([hidden])) :is(.profile-trigger, .contact-trigger) ~ .install-btn{ margin-inline-start: 0; }
   #top:has(> .install-btn:not([hidden])) .install-btn{ padding: 0 7px; }
   #top:has(> .install-btn:not([hidden])) .brand-word{ font-size: 1.28rem; }
   #top:has(> .install-btn:not([hidden])) .brand-sub{ font-size: .92rem; }
@@ -1093,7 +1093,7 @@ body.building .top{ display: none; }
   .install-btn:not([hidden]) + .theme-btn{ margin-inline-start: 0; width: 36px; padding: 0; justify-content: center; }
   .install-btn:not([hidden]) + .theme-btn span{ display: none; }
   .admin-trigger:not([hidden]) ~ .install-btn span{ display: none; }
-  #top .contact-trigger:not([hidden]) ~ .admin-trigger:not([hidden]){ margin-inline-start: 0; } }
+  #top .profile-trigger ~ .admin-trigger:not([hidden]){ margin-inline-start: 0; } }
 
 
 /* ==========================================================================
@@ -1118,7 +1118,7 @@ body.building .top{ display: none; }
 .admin-trigger {
   margin-inline-start: -8px;
 }
-.contact-trigger:not([hidden]) ~ .admin-trigger:not([hidden]) {
+.profile-trigger ~ .admin-trigger:not([hidden]) {
   margin-inline-start: -8px;
 }
 @media (max-width: 1023px) {
@@ -1550,8 +1550,6 @@ body.building .top{ display: none; }
 @media (prefers-reduced-motion: reduce) {
   .adm, .adm * { animation: none !important; transition: none !important; }
 }
-#contactOpen { position: relative; }
-#contactReplyBadge { position: absolute; top: -6px; inset-inline-end: -6px; }
 
 /* 8. התאמת נוחות קריאה והקלדה לנייד (עבור הרב ומאזינים בטלפון) */
 @media (max-width: 820px) {
@@ -2088,25 +2086,37 @@ body.has-bar .inv{ bottom: calc(var(--bar-h) + 24px); }
 .foot a{ display: inline-flex; align-items: center; min-height: 44px; font-size: 0.8125rem; color: var(--text-3); } .foot a:hover{ color: var(--text); }
 .ct-ua{ display: flex; flex-wrap: wrap; gap: 4px; } .ct-ua button{ min-height: 38px; padding: 0 12px; border-radius: 19px; font-size: 0.875rem; font-weight: 600; color: var(--text-2); background: color-mix(in oklch, var(--text) 5%, transparent); transition: background .16s, color .16s; } .ct-ua button:hover{ color: var(--text); background: var(--soft); }
 
-/* התיבה האישית (18.12.2026, מ-239): פעמון ליד יצירת קשר, ודף שמשתמש בכלים של יצירת קשר */
-.contact-trigger.inbox-trigger{ position: relative; width: 36px; padding: 0; margin-inline-start: -8px; }
-.contact-trigger.inbox-trigger span{ display: none; }
-.inbox-trigger .cmt-badge{ position: absolute; top: -4px; inset-inline-end: -5px; min-width: 18px; height: 18px; padding: 0 4px; font-size: 0.6875rem; box-shadow: 0 0 0 2px var(--bg); }
-.inbox-trigger .cmt-badge[hidden]{ display: none; }
-@media (max-width: 1023px){ .contact-trigger.inbox-trigger{ order: 2; margin-inline-start: -6px; } }
-/* טלפון צר: כשהפעמון מוצג, יום/לילה הוא סמל בלבד והרווחים קטנים, כדי שהכול יישאר בשורה אחת גם ברוחב 360.
+/* כפתור הפרופיל (19.12.2026): עיגול אחד כמו ביוטיוב, במקום "יצירת קשר" והפעמון. מחובר: האות הראשונה בצבע של האזור האישי; אורח: סמל אדם.
+   מונה אחד בפינה לכל העדכונים (תגובות, תשובות לפניות). עומד במקום שבו היה "יצירת קשר": לפני ניהול, התקנה ויום/לילה */
+.profile-trigger{ position: relative; margin-inline-start: auto; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.profile-trigger:focus-visible{ border-radius: 50%; }
+.pf-av{ width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; background: oklch(1 0 0 / 0.08); box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08); color: var(--text-2); font-size: 1rem; font-weight: 700; line-height: 1; transition: background .2s, box-shadow .2s, filter .2s; }
+.pf-av .i{ width: 20px; height: 20px; }
+.pf-av.is-in{ background: oklch(0.55 0.1 var(--h, 62)); box-shadow: none; color: #fff; }
+@media (hover: hover){
+  .profile-trigger:hover .pf-av{ background: oklch(1 0 0 / 0.14); color: var(--text); }
+  .profile-trigger:hover .pf-av.is-in{ background: oklch(0.55 0.1 var(--h, 62)); box-shadow: 0 0 0 2px color-mix(in oklch, var(--text) 30%, transparent); }
+}
+.profile-trigger .cmt-badge{ position: absolute; top: -4px; inset-inline-end: -5px; min-width: 18px; height: 18px; padding: 0 4px; font-size: 0.6875rem; box-shadow: 0 0 0 2px var(--bg); direction: ltr; unicode-bidi: isolate; }
+.profile-trigger .cmt-badge[hidden]{ display: none; }
+:root[data-theme="day"] .pf-av:not(.is-in){ background: oklch(0 0 0 / 0.06); box-shadow: inset 0 0 0 1px oklch(0 0 0 / 0.08); }
+:root[data-theme="day"]:not(.no-day-bg) .pf-av:not(.is-in){ background: oklch(0.97 0.012 85 / 0.7); }
+@media (hover: hover){ :root[data-theme="day"] .profile-trigger:hover .pf-av:not(.is-in){ background: oklch(0 0 0 / 0.1); } }
+@media (max-width: 1023px){ .profile-trigger{ order: 2; } }
+/* טלפון צר: יום/לילה הוא סמל בלבד והרווחים קטנים, כדי שהכול יישאר בשורה אחת גם ברוחב 360.
    אם גם "התקנה" מוצג, הכפתורים קטנים מעט והשם קטן מעט (המילה "התקנה" נשארת, לפי ההחלטה מ-26.10) */
 @media (max-width: 479px){
-  #top:has(> .inbox-trigger:not([hidden])){ column-gap: 12px; }
-  #top .contact-trigger.inbox-trigger{ margin-inline-start: -6px; }
-  #top:has(> .inbox-trigger:not([hidden])) #themeBtn{ width: 36px; padding: 0; justify-content: center; margin-inline-start: -6px; }
-  #top:has(> .inbox-trigger:not([hidden])) #themeBtn span{ display: none; }
-  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])){ column-gap: 4px; }
-  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) :is(.inbox-trigger, .install-btn, #themeBtn){ margin-inline-start: 0; }
-  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) :is(.contact-trigger, #themeBtn){ width: 32px; height: 32px; }
-  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) .install-btn{ height: 32px; padding: 0 6px; gap: 3px; }
-  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) .brand-word{ font-size: 1.1rem; }
-  #top:has(> .inbox-trigger:not([hidden])):has(> .install-btn:not([hidden])) .brand-sub{ font-size: .82rem; }
+  #top:has(> .profile-trigger){ column-gap: 12px; }
+  #top:has(> .profile-trigger) #themeBtn{ width: 36px; padding: 0; justify-content: center; margin-inline-start: -6px; }
+  #top:has(> .profile-trigger) #themeBtn span{ display: none; }
+  #top:has(> .profile-trigger) .profile-trigger ~ .admin-trigger:not([hidden]){ margin-inline-start: -6px; }
+  #top:has(> .profile-trigger):has(> .install-btn:not([hidden])){ column-gap: 4px; }
+  #top:has(> .profile-trigger):has(> .install-btn:not([hidden])) :is(.admin-trigger, .install-btn, #themeBtn){ margin-inline-start: 0; }
+  #top:has(> .profile-trigger):has(> .install-btn:not([hidden])) :is(.profile-trigger, .contact-trigger, #themeBtn){ width: 32px; height: 32px; }
+  #top:has(> .profile-trigger):has(> .install-btn:not([hidden])) .pf-av{ font-size: .9rem; }
+  #top:has(> .profile-trigger):has(> .install-btn:not([hidden])) .install-btn{ height: 32px; padding: 0 6px; gap: 3px; }
+  #top:has(> .profile-trigger):has(> .install-btn:not([hidden])) .brand-word{ font-size: 1.1rem; }
+  #top:has(> .profile-trigger):has(> .install-btn:not([hidden])) .brand-sub{ font-size: .82rem; }
 }
 .inb-head{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; max-width: 760px; margin: 0 var(--gutter) 14px; }
 .inb-head .page-title{ margin: 0; }

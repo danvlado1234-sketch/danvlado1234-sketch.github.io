@@ -1366,8 +1366,7 @@
     if (cm) window.ShiurimLesson.openComments(cm.dataset.comments || nowId); else window.ShiurimLesson.openMenu(mr.dataset.more, mr);
   }, true);
 
-  // חיבור יצירת קשר (פרטי) ותגובות על שיעורים (ציבורי) למודול הקהילה (community.js)
-  $('#contactOpen')?.addEventListener('click', () => navigate('#/contact'));
+  // האזור האישי (עדכונים, תגובות, פניות ויצירת קשר) — כפתור פרופיל אחד, כמו ביוטיוב (19.12.2026)
   $('#inboxOpen')?.addEventListener('click', () => navigate('#/inbox'));
   $$('[data-feedback]').forEach(b => b.addEventListener('click', () => window.ShiurimLesson.openComments(nowId)));
 

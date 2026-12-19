@@ -284,7 +284,9 @@
     if (sf) { track(/\.pdf/i.test(sf.getAttribute('href') || '') ? 'pdf_open' : 'sefaria_open', nowInfo()); return; }
     const pdf = c('a.pdf') || c('a[href*=".pdf"]'); if (pdf) { track('pdf_open', nowInfo()); return; }
     if (c('#installBtn')) { track('install_click'); return; }
-    if (c('#contactOpen')) { track('contact_open'); return; }
+    // "יצירת קשר" = בחירה בפנייה חדשה באזור האישי. מ-19.12 כפתור הפרופיל פותח את האזור האישי כולו (עדכונים, תגובות, פניות),
+    // ולכן לחיצה עליו אינה פנייה; הכניסה אליו נספרת כצפייה בדף #/inbox
+    if (c('[data-ctab="new"]') || c('[data-go-new]')) { track('contact_open'); return; }
     if (c('#barSpeed') || c('#npSpeed')) { setTimeout(() => track('speed_change', Object.assign(nowInfo(), { n: A && A.audio ? A.audio.playbackRate : null })), 50); return; }
     const ct = c('#npCont') || c('[data-cont]');
     if (ct) { setTimeout(() => { const on = ct.getAttribute('aria-pressed') === 'true' || ct.getAttribute('aria-checked') === 'true'; track('cont_on', { n: on ? 1 : 0 }); }, 0); return; }

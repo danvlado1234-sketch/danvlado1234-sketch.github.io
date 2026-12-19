@@ -1096,7 +1096,6 @@
   // הפניות שלי: מה שכתבו והתשובה, במכשיר שממנו כתבו. הדפדפן זוכר מזהה פנימי, שלא מוצג לאף אחד, ואת תחילת הנוסח.
   const TICKETS_KEY = 'shiurim.myTickets';
   const REF_RE = /^REF-[0-9A-F]{16}$/;
-  const contactReplyBadge = $('#contactReplyBadge');
 
   function loadMyTickets() {
     const list = kept.get(TICKETS_KEY, []);
@@ -1129,7 +1128,35 @@
   function setAccount(next) {
     account = next;
     try { if (next) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(next)); else localStorage.removeItem(ACCOUNT_KEY); } catch {}
+    paintProfile();
   }
+
+  // כפתור הפרופיל בראש האתר (19.12.2026): עיגול אחד כמו ביוטיוב, במקום "יצירת קשר" והפעמון.
+  // מחובר: האות הראשונה של השם (אין שם: של המייל), באותו צבע כמו באזור האישי. אורח: סמל אדם. מונה אחד לכל העדכונים
+  let inboxUnread = 0;
+  function paintProfile() {
+    const btn = $('#inboxOpen'), av = $('#profileAv'), badge = $('#inboxBadge');
+    if (!btn || !av) return;
+    const who = account ? (String(account.name || '').trim() || String(account.email || '').trim()) : '';
+    if (who) {
+      av.className = 'pf-av is-in';
+      av.style.setProperty('--h', HUES[[...who].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % HUES.length]);
+      av.textContent = [...who][0];
+    } else {
+      av.className = 'pf-av';
+      av.style.removeProperty('--h');
+      av.innerHTML = '<svg class="i"><use href="#i-user"/></svg>';
+    }
+    const n = inboxUnread;
+    if (badge) {
+      badge.textContent = n > 9 ? '9+' : String(n);
+      badge.hidden = n <= 0;
+    }
+    const base = who ? `האזור האישי של ${who}` : 'האזור האישי';
+    btn.title = base;
+    btn.setAttribute('aria-label', n > 0 ? `${base}, ${n === 1 ? 'עדכון חדש אחד' : `${n} עדכונים חדשים`}` : base);
+  }
+  paintProfile();
 
   async function accountFetch(path, opts = {}) {
     const token = account?.token;
@@ -1246,13 +1273,6 @@
       },
     });
     window.google.accounts.id.renderButton(gSlot, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'he' });
-  }
-
-  function setReplyBadge(n) {
-    if (!contactReplyBadge) return;
-    contactReplyBadge.textContent = String(n);
-    contactReplyBadge.hidden = n <= 0;
-    $('#contactOpen')?.setAttribute('aria-label', n > 0 ? 'יצירת קשר, יש תשובה לפנייה שלכם' : 'יצירת קשר');
   }
 
   async function lookupTickets(references, seen) {
@@ -1515,7 +1535,6 @@
         unreadUpdates = 0;
         unreadTickets = 0;
         setInboxBadge(0);
-        setReplyBadge(0);
         kept.set('shiurim.inboxTold', [...hubData.items.filter((x) => x.unread).map((x) => x.key), ...kept.get('shiurim.inboxTold', [])].slice(0, 80));
         syncStats();
       } catch {}
@@ -1543,7 +1562,6 @@
           unreadUpdates = 0;
           unreadTickets = 0;
           setInboxBadge(0);
-          setReplyBadge(0);
           kept.set('shiurim.inboxTold', [...hubData.items.filter((x) => x.unread).map((x) => x.key), ...kept.get('shiurim.inboxTold', [])].slice(0, 80));
         } else {
           unreadUpdates = Number(res?.unread) || 0;
@@ -1573,7 +1591,6 @@
       if (!account) {
         who.value = back.value = '';
         Object.assign(ticketDraft, { name: '', contact: '' });
-        setReplyBadge(0);
       }
       fill();
       ticketKey = newUuid();
@@ -2798,14 +2815,11 @@
     return k;
   }
 
-  const inboxBtn = $('#inboxOpen'), inboxBadge = $('#inboxBadge');
-  // הפעמון מוצג תמיד (דניאל, 18.12: "שיופיע תמיד")
+  // כפתור הפרופיל מוצג תמיד (דניאל, 18.12: "שיופיע תמיד"); המונה שלו — paintProfile למעלה
   let inboxAt = 0, inboxBusy = null;
   function setInboxBadge(n) {
-    if (!inboxBadge) return;
-    inboxBadge.textContent = n > 9 ? '9+' : String(n);
-    inboxBadge.hidden = n <= 0;
-    inboxBtn?.setAttribute('aria-label', n > 0 ? `התיבה שלי, ${n === 1 ? 'הודעה חדשה אחת' : `${n} הודעות חדשות`}` : 'התיבה שלי');
+    inboxUnread = Math.max(0, Number(n) || 0);
+    paintProfile();
   }
   async function inboxFetch(seen, history = false) {
     const tickets = account ? [] : loadMyTickets().map((t) => t.reference);
