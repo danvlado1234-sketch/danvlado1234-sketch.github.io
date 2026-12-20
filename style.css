@@ -2177,3 +2177,269 @@ body.has-bar .inv{ bottom: calc(var(--bar-h) + 24px); }
 .inb-foot .yt-btn{ min-height: 38px; padding: 0 14px; font-size: 0.9rem; text-decoration: none; color: var(--text-2); }
 .inb-none{ padding: 10px 0; line-height: 1.6; color: var(--text-2); }
 .yt-c.is-seek{ border-radius: 12px; background: color-mix(in oklch, var(--accent) 14%, transparent); box-shadow: 0 0 0 8px color-mix(in oklch, var(--accent) 14%, transparent); transition: background .8s, box-shadow .8s; }
+
+/* ==========================================================================
+   תשדיר קולנועי צף (צד שמאל למעלה, פעם אחת למשתמש, לא חוסם גלישה)
+   מסגרת קולנועית עם פסי letterbox, גרעיניות 35 מ"מ, מיקוד עדשה (rack focus) והבזק אנמורפי
+   ========================================================================== */
+.spot{
+  position: fixed; z-index: 48; top: 72px; left: 20px;
+  width: 392px; height: 244px; border-radius: 16px; overflow: hidden;
+  display: grid; isolation: isolate; color-scheme: dark;
+  background: #070605; color: #f6f1e6;
+  box-shadow:
+    0 32px 72px -16px oklch(0 0 0 / 0.8),
+    0 0 0 1px oklch(0.86 0.08 82 / 0.24),
+    inset 0 1px 0 oklch(1 0 0 / 0.14);
+  opacity: 0; transform: translateY(-12px) scale(0.96);
+  transition: opacity .32s var(--ease), transform .38s var(--ease);
+}
+.spot.is-in{ opacity: 1; transform: none; }
+
+/* רקע סרט: תנועת מצלמה חיה על תיבת הכסף ומאזני הנחושת של ערכין (wide-m-arakhin), אלומת שמש מפינה ימנית-עליונה */
+.sp-bg{ position: absolute; inset: 0; z-index: -3; overflow: hidden; }
+.sp-bg img{
+  width: 100%; height: 100%; object-fit: cover; object-position: 34% 54%;
+  filter: brightness(0.76) contrast(1.12) saturate(1.06);
+  transform: scale(1.22);
+  transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1), object-position 1.6s cubic-bezier(0.22, 1, 0.36, 1), filter .8s var(--ease);
+}
+/* כוריאוגרפיית מצלמה לפי הפריים: פתיחה מקרוב על המטבעות והמאזניים -> התרחקות אל התמונה המלאה */
+.spot.is-arakhin[data-beat="b-open"] .sp-bg img{ transform: scale(1.24) translateX(-4%); object-position: 22% 58%; filter: brightness(0.68) contrast(1.16) saturate(1.02); }
+.spot.is-arakhin[data-beat="b-split"] .sp-bg img{ transform: scale(1.14) translateX(-2%); object-position: 28% 50%; filter: brightness(0.76) contrast(1.14) saturate(1.08); }
+.spot.is-arakhin[data-beat="b-hero"] .sp-bg img{ transform: scale(1.05); object-position: 32% 50%; filter: brightness(0.88) contrast(1.1) saturate(1.14); }
+.spot.is-arakhin[data-beat="b-stats"] .sp-bg img{ transform: scale(1.08); object-position: 26% 56%; filter: brightness(0.62) contrast(1.15) saturate(0.95); }
+.spot.is-arakhin.is-end .sp-bg img{ transform: scale(1.02); object-position: 28% 54%; filter: brightness(0.74) contrast(1.12) saturate(1.06); }
+
+/* אלומת אור טבעית מהחלון בפינה הימנית-עליונה של הכריכה + גרגרי אבק מרחפים בתוכה */
+.sp-sunshaft{
+  position: absolute; inset: -20%; pointer-events: none;
+  background: linear-gradient(232deg, oklch(0.92 0.12 78 / 0.28) 0%, oklch(0.84 0.11 72 / 0.14) 24%, transparent 56%);
+  mix-blend-mode: screen;
+  animation: spSun 6.5s ease-in-out infinite alternate;
+}
+@keyframes spSun{ from{ opacity: 0.72; transform: translate(0, 0); } to{ opacity: 1; transform: translate(-3%, 2%); } }
+.sp-motes{ position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sp-motes i{
+  position: absolute; width: 3px; height: 3px; border-radius: 50%;
+  background: #f8e4b0; box-shadow: 0 0 8px oklch(0.9 0.12 80 / 0.8); opacity: 0;
+  animation: spMote 6s ease-in-out infinite;
+}
+.sp-motes i:nth-child(1){ top: 18%; right: 16%; animation-delay: 0s; }
+.sp-motes i:nth-child(2){ top: 32%; right: 28%; width: 2px; height: 2px; animation-delay: -1.4s; }
+.sp-motes i:nth-child(3){ top: 24%; right: 42%; animation-delay: -2.7s; }
+.sp-motes i:nth-child(4){ top: 46%; right: 34%; width: 2px; height: 2px; animation-delay: -3.9s; }
+.sp-motes i:nth-child(5){ top: 58%; right: 50%; width: 3px; height: 3px; animation-delay: -0.9s; }
+.sp-motes i:nth-child(6){ top: 38%; right: 18%; width: 2px; height: 2px; animation-delay: -4.8s; }
+@keyframes spMote{
+  0%{ opacity: 0; transform: translate(0, 0); }
+  30%{ opacity: 0.65; }
+  75%{ opacity: 0.4; }
+  100%{ opacity: 0; transform: translate(-24px, 18px); }
+}
+
+/* רקע נואר קולנועי לסרטון 2: קרן תאורה דרמטית נעה לאט */
+.sp-beam{
+  position: absolute; inset: -30%;
+  background:
+    radial-gradient(ellipse 56% 42% at 30% 35%, oklch(0.76 0.12 80 / 0.22), transparent 72%),
+    radial-gradient(ellipse 64% 55% at 78% 72%, oklch(0.32 0.04 55 / 0.36), transparent 75%),
+    linear-gradient(125deg, #090807 0%, #15120d 52%, #080706 100%);
+  animation: spBeam 8s ease-in-out infinite alternate;
+}
+@keyframes spBeam{ from{ transform: translate(0, 0) scale(1); } to{ transform: translate(4%, -3%) scale(1.08); } }
+.sp-vig{
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 84% 78% at 50% 50%, transparent 28%, oklch(0 0 0 / 0.78) 100%),
+    linear-gradient(to top, oklch(0 0 0 / 0.72), transparent 36%, transparent 68%, oklch(0 0 0 / 0.65));
+}
+/* בערכין: צל עמוק מימין כדי שהכיתוב ישב בחדר האבן הכהה, והמאזניים והמטבעות משמאל יישארו מוארים וברורים */
+.spot.is-arakhin .sp-vig{
+  background:
+    linear-gradient(to left, oklch(0.08 0.014 48 / 0.92) 0%, oklch(0.09 0.015 50 / 0.74) 44%, oklch(0.09 0.015 50 / 0.24) 74%, oklch(0.06 0.01 48 / 0.38) 100%),
+    linear-gradient(to top, oklch(0.06 0.01 48 / 0.68), transparent 30%, transparent 74%, oklch(0.06 0.01 48 / 0.52));
+}
+/* יישור הטיפוגרפיה של ערכין לימין (לתוך החלל האפל של הכריכה) כך שהמאזניים משמאל נשארים פתוחים לגמרי */
+.spot.is-arakhin .sp-stage{ place-items: center start; text-align: start; padding: 26px 24px 26px 38%; }
+.spot.is-arakhin .sp-frame{ justify-items: start; }
+.spot.is-arakhin .sp-hair{ background: linear-gradient(to left, #e6be6c, oklch(0.84 0.12 78 / 0.12)); transform-origin: right; }
+.spot.is-arakhin .sp-wm{ justify-content: flex-start; padding-inline-start: 4px; font-size: 9.5rem; }
+.spot.is-arakhin .sp-nums{ justify-content: flex-start; gap: 18px; }
+.spot.is-arakhin.is-end .sp-stage{ padding: 24px 24px 22px 32%; }
+.spot.is-arakhin .sp-end-h{ font-size: 1.72rem; }
+.spot.is-arakhin .sp-cine{ font-size: 3.35rem; color: #f2ece0; }
+.spot.is-arakhin .sp-cine.is-xl{ font-size: 3.65rem; }
+.spot.is-arakhin .sp-cine.is-title{
+  font-size: 3.6rem;
+  background: linear-gradient(180deg, #faf2de 0%, #dfae58 60%, #a8742a 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* גרעיניות פילם 35 מ"מ */
+.sp-grain{ position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; opacity: 0.065; mix-blend-mode: overlay; pointer-events: none; }
+
+/* הבזק עדשה אנמורפי במעבר בין קאטים */
+.sp-flare{
+  position: absolute; inset-inline: -20%; top: 50%; height: 2px; z-index: 3; pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, oklch(0.95 0.11 84 / 0.2) 22%, #fff6d9 50%, oklch(0.95 0.11 84 / 0.2) 78%, transparent 100%);
+  box-shadow: 0 0 26px 8px oklch(0.84 0.14 82 / 0.45);
+  opacity: 0; transform: translateY(-50%) scaleX(0.15);
+}
+.sp-flare.is-go{ animation: spFlare .52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes spFlare{
+  0%{ opacity: 0; transform: translateY(-50%) scaleX(0.2); }
+  24%{ opacity: 0.95; transform: translateY(-50%) scaleX(1.15); }
+  100%{ opacity: 0; transform: translateY(-50%) scaleX(1.6); }
+}
+
+/* פסי letterbox קולנועיים שמתכווצים בעדינות בפריים הסיום */
+.sp-lb{ position: absolute; inset-inline: 0; height: 16px; z-index: 4; background: #040403; pointer-events: none; transition: height .55s var(--ease); }
+.sp-lb.top{ top: 0; }
+.sp-lb.bot{ bottom: 0; }
+.spot.is-end .sp-lb{ height: 0; }
+
+.sp-x{
+  position: absolute; top: 18px; left: 12px; z-index: 7;
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  background: oklch(0 0 0 / 0.45); border: 1px solid oklch(1 0 0 / 0.14); color: oklch(1 0 0 / 0.8);
+  backdrop-filter: blur(8px); transition: background .16s, color .16s, top .45s var(--ease), transform .15s var(--ease);
+}
+.spot.is-end .sp-x{ top: 12px; }
+.sp-x .i{ width: 15px; height: 15px; }
+@media (hover: hover){ .sp-x:hover{ background: oklch(0 0 0 / 0.72); color: #fff; transform: scale(1.06); } }
+
+/* הבמה הקולנועית והטיפוגרפיה */
+.sp-stage{ position: relative; z-index: 3; display: grid; place-items: center; padding: 26px 26px; text-align: center; overflow: hidden; }
+.sp-frame{ position: relative; width: 100%; display: grid; justify-items: center; gap: 6px; }
+
+.sp-cred{
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; color: oklch(0.92 0.04 84 / 0.78);
+  animation: spFade .6s var(--ease) both;
+}
+.sp-over{
+  font-size: 0.76rem; font-weight: 700; letter-spacing: 0.14em; color: oklch(0.95 0.02 84 / 0.82);
+  animation: spFade .5s var(--ease) both;
+}
+.sp-over.is-gold{ color: #edd085; }
+.sp-under{
+  font-size: 0.82rem; font-weight: 500; letter-spacing: 0.02em; color: oklch(0.94 0.015 84 / 0.8);
+  animation: spFade .6s .18s var(--ease) both;
+}
+.sp-subline{
+  font-size: 1rem; font-weight: 500; color: oklch(0.95 0.015 84 / 0.84);
+  animation: spRack .62s .12s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* כותרת קולנועית עם מיקוד עדשה (rack focus) והתפשטות ריווח אותיות */
+.sp-cine{
+  font-family: var(--f-title); font-weight: 900; font-size: 3.7rem; line-height: 0.94;
+  color: #fbf7ee; text-shadow: 0 6px 28px oklch(0 0 0 / 0.72);
+  animation: spCine .85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.sp-cine.is-xl{ font-size: 4.1rem; }
+.sp-cine.is-med{ font-size: 3.1rem; }
+.sp-cine.is-sm{ font-size: 2.55rem; }
+.sp-cine.is-title{
+  font-size: 3.85rem;
+  background: linear-gradient(180deg, #fffaf0 0%, #f0ca72 58%, #c79332 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 24px oklch(0.82 0.14 82 / 0.35));
+}
+@keyframes spCine{
+  from{ opacity: 0; filter: blur(9px); letter-spacing: 0.16em; transform: scale(1.08); }
+  to{ opacity: 1; filter: blur(0); letter-spacing: -0.01em; transform: scale(1); }
+}
+@keyframes spRack{
+  from{ opacity: 0; filter: blur(6px); transform: translateY(10px); }
+  to{ opacity: 1; filter: blur(0); transform: none; }
+}
+@keyframes spFade{ from{ opacity: 0; transform: translateY(4px); } to{ opacity: 1; transform: none; } }
+
+/* קווי זהב דקים הנפרשים מהמרכז */
+.sp-hair{
+  display: block; width: 48px; height: 1px;
+  background: linear-gradient(90deg, transparent, #edd085, transparent);
+  animation: spHair .7s .08s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.sp-hair.is-wide{ width: 140px; }
+@keyframes spHair{ from{ opacity: 0; transform: scaleX(0); } to{ opacity: 1; transform: scaleX(1); } }
+
+/* סימן מים ענק ברקע (אות הפרק ט') */
+.sp-wm{
+  position: absolute; inset: 0; display: grid; place-items: center; z-index: -1;
+  font-family: var(--f-title); font-weight: 900; font-size: 11rem; line-height: 1;
+  color: oklch(0.86 0.13 84 / 0.1); pointer-events: none;
+  animation: spWm 1.4s var(--ease) both;
+}
+@keyframes spWm{ from{ transform: scale(1.22); opacity: 0; } to{ transform: scale(1); opacity: 1; } }
+
+/* פריים מספרים קולנועי */
+.sp-nums{ display: flex; align-items: center; justify-content: center; gap: 22px; animation: spRack .65s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.sp-nums > div{ display: grid; justify-items: center; }
+.sp-nums b{
+  font-family: var(--f-title); font-weight: 900; font-size: 3.3rem; line-height: 0.92;
+  color: #f3cf78; font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 20px oklch(0.82 0.14 82 / 0.3);
+}
+.sp-nums span{ font-size: 0.85rem; font-weight: 600; color: oklch(1 0 0 / 0.82); margin-top: 2px; }
+.sp-nums i{ width: 1px; height: 42px; background: linear-gradient(to bottom, transparent, oklch(1 0 0 / 0.3), transparent); }
+
+/* פריים ציטוט קולנועי (סרטון 2) */
+.b-quote{ grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; gap: 14px; text-align: start; padding-inline: 12px; }
+.sp-qmark{ position: absolute; top: -24px; inset-inline-end: 8px; font-family: var(--f-title); font-weight: 900; font-size: 7.5rem; line-height: 1; color: oklch(0.86 0.13 84 / 0.14); pointer-events: none; }
+.sp-vline{ width: 2.5px; height: 68px; border-radius: 2px; background: linear-gradient(to bottom, #f0ca72, oklch(0.83 0.135 84 / 0.15)); transform-origin: top; animation: spVline .55s var(--ease) both; }
+@keyframes spVline{ from{ transform: scaleY(0); } to{ transform: scaleY(1); } }
+.sp-qcopy{ display: grid; gap: 4px; }
+
+/* אדוות התראה קולנועית */
+.sp-ripple{ position: relative; width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 4px; }
+.sp-ripple b{ width: 10px; height: 10px; border-radius: 50%; background: #f0ca72; box-shadow: 0 0 18px #f0ca72; }
+.sp-ripple i{ position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid oklch(0.88 0.13 84 / 0.7); animation: spRip 1.5s var(--ease) infinite; }
+@keyframes spRip{ from{ transform: scale(0.35); opacity: 0.95; } to{ transform: scale(1.65); opacity: 0; } }
+
+/* פריים סיום: פוסטר קולנועי נקי ומכובד */
+.spot.is-end .sp-stage{ place-items: center start; text-align: start; padding: 24px 26px 22px; }
+.spot.is-end .sp-frame{ justify-items: start; gap: 6px; animation: spRack .55s var(--ease) both; }
+.sp-end-k{ font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; color: #edd085; }
+.sp-end-h{ font-family: var(--f-title); font-weight: 900; font-size: 1.95rem; line-height: 1.05; color: #fff; text-shadow: 0 2px 16px oklch(0 0 0 / 0.6); }
+.sp-end-p{ margin: 0; font-size: 0.9rem; line-height: 1.45; color: oklch(0.95 0.015 84 / 0.78); }
+.sp-end-a{ display: flex; align-items: center; gap: 9px; margin-top: 10px; }
+.sp-cta{
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 40px; padding: 0 20px; border-radius: var(--r-pill);
+  font-size: 0.9rem; font-weight: 700; transition: transform .18s var(--ease), filter .18s;
+}
+.sp-cta.is-gold{ background: linear-gradient(135deg, #f4d27e 0%, #d89f38 100%); color: #120f0a; box-shadow: 0 8px 24px -6px oklch(0.83 0.14 82 / 0.55); }
+.sp-cta.is-light{ background: #f8f4ea; color: #120f0a; box-shadow: 0 8px 24px -6px oklch(1 0 0 / 0.35); }
+@media (hover: hover){ .sp-cta:hover{ filter: brightness(1.07); transform: translateY(-1px); } }
+.sp-cta:active{ transform: scale(0.96); }
+.sp-replay{
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  background: oklch(1 0 0 / 0.1); border: 1px solid oklch(1 0 0 / 0.12); color: oklch(1 0 0 / 0.82);
+  transition: background .16s, color .16s, transform .22s var(--ease);
+}
+.sp-replay .i{ width: 17px; height: 17px; }
+@media (hover: hover){ .sp-replay:hover{ background: oklch(1 0 0 / 0.18); color: #fff; transform: rotate(-45deg); } }
+
+/* פס ציר זמן קולנועי דק בתחתית */
+.sp-bar{ position: absolute; inset-inline: 0; bottom: 0; height: 2px; z-index: 6; background: oklch(1 0 0 / 0.14); }
+.sp-bar i{ display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d89f38, #fff0be); }
+@keyframes spProg{ from{ width: 0; } to{ width: 100%; } }
+
+@media (max-width: 640px){
+  .spot{ top: 104px; left: 12px; width: min(calc(100vw - 24px), 352px); height: 216px; }
+  .spot.is-arakhin .sp-stage{ padding: 22px 18px 22px 34%; }
+  .spot.is-arakhin.is-end .sp-stage{ padding: 20px 18px 18px 28%; }
+  .sp-cine, .spot.is-arakhin .sp-cine{ font-size: 2.85rem; }
+  .sp-cine.is-xl, .spot.is-arakhin .sp-cine.is-xl{ font-size: 3.15rem; }
+  .sp-cine.is-title, .spot.is-arakhin .sp-cine.is-title{ font-size: 3.1rem; }
+  .sp-cine.is-med{ font-size: 2.65rem; }
+  .sp-cine.is-sm{ font-size: 2.2rem; }
+  .sp-nums b{ font-size: 2.6rem; }
+  .sp-end-h, .spot.is-arakhin .sp-end-h{ font-size: 1.52rem; }
+}
+@media (prefers-reduced-motion: reduce){
+  .spot, .spot *, .sp-bar i{ animation: none !important; transition-duration: .01ms !important; }
+  .sp-bar i{ width: 100%; }
+}
