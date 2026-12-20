@@ -52,9 +52,32 @@
         <button type="button" class="yt-btn ls-go">להאזנה</button></header>
       <div class="ls-cm"></div></article>`;
   }
+  function setNpComments(open, id) {
+    const np = $('#np'), box = $('#npComments'), body = $('#npCmBody'), btn = $('#np [data-feedback]');
+    if (!np || !box || !body) return;
+    if (!open || isMob()) {
+      np.classList.remove('comments-open');
+      box.hidden = true;
+      box.dataset.for = '';
+      body.innerHTML = '';
+      btn?.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    np.classList.add('comments-open');
+    box.hidden = false;
+    btn?.setAttribute('aria-pressed', 'true');
+    if (box.dataset.for !== id) {
+      box.dataset.for = id;
+      C()?.mountComments(body, id);
+    }
+  }
   function syncGo() {
-    const p = $('.ls'); if (!p) return;
-    $('.ls-go', p).hidden = app.getNowId() === p.dataset.ls; // השיעור שמתנגן: הנגן כבר כאן למטה
+    const p = $('.ls'); if (p) $('.ls-go', p).hidden = app.getNowId() === p.dataset.ls; // השיעור שמתנגן: הנגן כבר כאן למטה
+    const np = $('#np'), cur = app.getNowId();
+    if (np?.classList.contains('comments-open')) {
+      if (np.hidden || isMob() || !cur) setNpComments(false);
+      else if ($('#npComments')?.dataset.for !== cur) setNpComments(true, cur);
+    }
   }
   function mount() {
     const id = here(), p = $('.ls'); document.documentElement.classList.toggle('is-lesson', !!p);
@@ -73,6 +96,11 @@
     if (!id) { app.toast('בחרו שיעור כדי לקרוא ולכתוב תגובות'); return; }
     if (!Object.hasOwn(app.byId, id)) { app.toast('השיעור לא נמצא'); return; }
     const inNP = !$('#np').hidden;
+    if (inNP && !isMob() && id === app.getNowId()) {
+      const isOpen = $('#np').classList.contains('comments-open') && $('#npComments')?.dataset.for === id;
+      setNpComments(!isOpen, id);
+      return;
+    }
     if (here() === id && $('.ls')) { if (inNP) $('#npClose').click(); return; } // כבר במסך התגובות, מתחת לנגן
     back = inNP && !here() ? { id, hash: location.hash || '#/' } : null;
     if (!here()) spot = { hash: location.hash || '#/', y: scroller().scrollTop };
@@ -177,6 +205,9 @@
     init(a) {
       app = a;
       ['play', 'loadedmetadata', 'emptied'].forEach(n => app.audio.addEventListener(n, syncGo));
+      $('#npCmClose')?.addEventListener('click', () => setNpComments(false));
+      $('#npClose')?.addEventListener('click', () => setNpComments(false));
+      window.addEventListener('resize', () => { if (isMob() && $('#np')?.classList.contains('comments-open')) setNpComments(false); });
       // אחרי 40 שניות באתר, ואז בודקים שוב מדי דקה אם זה רגע שקט
       const tick = () => { if (canInvite()) invite(); else if (!S.get('mailAsk', {}).joined) setTimeout(tick, 60000); };
       setTimeout(tick, 40000);

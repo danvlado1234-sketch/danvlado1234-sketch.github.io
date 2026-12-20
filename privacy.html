@@ -11,16 +11,17 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root{ color-scheme: dark; --bg: oklch(0.135 0.006 60); --text: oklch(0.975 0.006 85); --text-2: oklch(0.83 0.012 80); }
-  @media (prefers-color-scheme: light){ :root{ color-scheme: light; --bg: #f4f1ea; --text: oklch(0.22 0.01 60); --text-2: oklch(0.4 0.012 60); } }
+  :root{ color-scheme: dark; --bg: oklch(0.135 0.006 60); --text: oklch(0.975 0.006 85); --text-2: oklch(0.83 0.012 80); --accent: oklch(0.83 0.135 84); }
+  @media (prefers-color-scheme: light){ :root{ color-scheme: light; --bg: #f4f1ea; --text: oklch(0.22 0.01 60); --text-2: oklch(0.4 0.012 60); --accent: oklch(0.6 0.13 72); } }
   *{ box-sizing: border-box; }
   body{ margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.7 "Rubik", system-ui, sans-serif; }
   main{ max-width: 680px; margin: 0 auto; padding: 20px max(18px, env(safe-area-inset-right)) 72px max(18px, env(safe-area-inset-left)); }
-  .back{ display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; }
+  .back{ display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; transition: color .18s; }
+  .back:hover{ color: var(--accent); }
   h1{ margin: 12px 0 8px; font: 700 clamp(2rem, 6vw, 2.75rem)/1.15 "Frank Ruhl Libre", "Times New Roman", serif; }
   p{ margin: 0 0 14px; color: var(--text-2); }
   b{ color: var(--text); font-weight: 600; }
-  a{ color: inherit; text-underline-offset: 3px; } a:focus-visible{ outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
+  a{ color: inherit; text-underline-offset: 3px; } a:focus-visible{ outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
   small{ display: block; margin-top: 28px; font-size: 0.9375rem; color: var(--text-2); }
 </style>
 </head>

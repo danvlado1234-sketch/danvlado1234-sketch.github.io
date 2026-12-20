@@ -1049,7 +1049,9 @@
     $('#dockCover').innerHTML = cover(it, 700);
     $('#dockTitle').textContent = npTitle(it); $('#dockSub').textContent = npSub(it); 
     $('#dockTextTitle').textContent = it.kind === 'm' ? 'טקסט המשנה' : 'על השיעור';
-    const da = $('.dock-acts [data-act=sefaria]'); da.href = sf.href; da.hidden = sf.hidden; $('.act-sf').textContent = $('#npSefariaLbl').textContent;
+    const dft = $('#dockTextCard [data-full=text]'); if (dft) dft.textContent = it.kind === 'm' ? 'לימוד עם טקסט' : 'למסך מלא';
+    const ds = $('.dock-acts [data-act=study]'); if (ds) ds.hidden = it.kind !== 'm';
+    const da = $('.dock-acts [data-act=sefaria]'); da.href = sf.href; da.hidden = sf.hidden; da.classList.toggle('act-main', it.kind !== 'm'); $('.act-sf').textContent = it.kind === 'm' ? 'ספריא' : 'סיכום כתוב';
     bar.hidden = false; document.body.classList.add('has-bar');
     tint(IMG(artOf(it), 48, 48));
     renderText(it); renderQueue();

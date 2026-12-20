@@ -1272,6 +1272,7 @@
         }
       },
     });
+    gSlot.innerHTML = '';
     window.google.accounts.id.renderButton(gSlot, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'he' });
   }
 
