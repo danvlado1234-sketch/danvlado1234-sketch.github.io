@@ -164,15 +164,14 @@
   }
 
   /* ---- הזמנה קטנה לקבל את השיעורים במייל ----
-     לכל היותר פעם ביום, לא באמצע האזנה או כתיבה, ו-30 יום שקט אחרי סגירה. לא מוצגת למי שנרשם או סימן שהוא ברשימה במכשיר הזה.
-     אין בדיקה מול השרת אם כתובת רשומה: הוא בכוונה לא מגלה את זה. */
+     ההצגה האוטומטית בוטלה (דניאל, 21.12.2026) כדי לא להפריע בגלישה. ההרשמה למייל זמינה קבוע באזור האישי ובקישור ?subscribe. */
   let inv = null;
   const DAY = 864e5;
   function hideInvite() { if (!inv) return; const x = inv; inv = null; x.classList.remove('on'); setTimeout(() => x.remove(), 260); }
   function canInvite() {
     const m = S.get('mailAsk', {});
     return !m.joined && !(Date.now() - m.closed < 30 * DAY) && !(Date.now() - m.shown < DAY) && !inv && !mn && app.audio.paused
-      && !app.isBuilding() && !$('#np').classList.contains('is-open') && !document.body.classList.contains('feedback-open') && !$('.ios-bg')
+      && !app.isBuilding() && !$('#np').classList.contains('is-open') && !document.body.classList.contains('feedback-open') && !$('.ios-bg') && !$('.spot')
       && !/^#\/(contact|inbox|admin)/.test(location.hash) && !document.activeElement?.matches('input, textarea') && !$('.yt-new.is-on, .yt-dock') && !document.hidden && !C()?.isTeam();
   }
   const mark = o => S.set('mailAsk', { ...S.get('mailAsk', {}), ...o });
@@ -208,9 +207,6 @@
       $('#npCmClose')?.addEventListener('click', () => setNpComments(false));
       $('#npClose')?.addEventListener('click', () => setNpComments(false));
       window.addEventListener('resize', () => { if (isMob() && $('#np')?.classList.contains('comments-open')) setNpComments(false); });
-      // אחרי 40 שניות באתר, ואז בודקים שוב מדי דקה אם זה רגע שקט
-      const tick = () => { if (canInvite()) invite(); else if (!S.get('mailAsk', {}).joined) setTimeout(tick, 60000); };
-      setTimeout(tick, 40000);
     },
     page, openComments, openMenu, act, href, ic, esc, el, name,
     onRoute() { shutMenu(); if (/^#\/(contact|inbox)/.test(location.hash)) hideInvite(); mount(); },

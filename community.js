@@ -1296,6 +1296,7 @@
           <div class="ct-tk-top"><b>${esc(meta[2])}</b>${badge}</div>
           <small><time datetime="${esc(item.created_at)}">${esc(ago(item.created_at))}</time></small>
         </div>
+        <button type="button" class="ct-tk-del" data-hide-scope="tickets" data-hide-key="${esc(item.reference)}" aria-label="הסרת הפנייה מהתצוגה" title="הסרה מהתצוגה (לא מוחק מהאתר)">${ic('x')}</button>
       </header>
       <p class="ct-tk-msg" dir="auto">${esc(wrote)}</p>
       ${answered
@@ -1310,6 +1311,10 @@
     let updFilter = 'all', cmtFilter = 'all', tktFilter = 'all', ticketLimit = 6;
     let loaded = false, loadErr = '', unreadUpdates = 0, unreadTickets = 0;
     let hubData = { items: [], mine: { comments: [], tickets: [] } };
+    let hubCleared = { updates: '', comments: '', tickets: '' };
+    let hubHidden = { updates: new Set(), comments: new Set(), tickets: new Set() };
+    let hubHiddenCounts = { updates: 0, comments: 0, tickets: 0 };
+    let undoState = null, undoTimer = 0;
 
     const page = el(`<div class="ct inb-hub" data-hub-tab="${esc(tab)}">
       <div class="ct-head">
@@ -1337,12 +1342,18 @@
         </nav>
 
         <div class="ct-panel" data-cpanel="updates" role="tabpanel" hidden>
-          <div class="inb-chips" data-upd-chips role="group" aria-label="סינון עדכונים" hidden></div>
+          <div class="inb-bar" data-upd-bar hidden>
+            <div class="inb-chips" data-upd-chips role="group" aria-label="סינון עדכונים" hidden></div>
+            <button type="button" class="inb-clear" data-clear-view="updates" title="מסיר את הרשימה מהתצוגה כאן בלבד — התכנים נשמרים באתר" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
+          </div>
           <div class="inb-body" data-upd-body aria-live="polite"><p class="inb-none" role="status">טוען…</p></div>
         </div>
 
         <div class="ct-panel" data-cpanel="comments" role="tabpanel" hidden>
-          <div class="inb-chips" data-cmt-chips role="group" aria-label="סינון תגובות" hidden></div>
+          <div class="inb-bar" data-cmt-bar hidden>
+            <div class="inb-chips" data-cmt-chips role="group" aria-label="סינון תגובות" hidden></div>
+            <button type="button" class="inb-clear" data-clear-view="comments" title="מסיר את ההיסטוריה מהתצוגה כאן בלבד — התגובות נשארות בשיעורים" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
+          </div>
           <div class="inb-body" data-cmt-body aria-live="polite"><p class="inb-none" role="status">טוען…</p></div>
         </div>
 
@@ -1353,10 +1364,14 @@
               <button type="button" data-tflt="answered" aria-pressed="false">נענו</button>
               <button type="button" data-tflt="open" aria-pressed="false">בטיפול</button>
             </div>
-            <button type="button" class="yt-btn is-main ct-new-btn" data-go-new>${ic('plus')}<span>פנייה חדשה</span></button>
+            <div class="ct-tbar-acts">
+              <button type="button" class="inb-clear" data-clear-view="tickets" title="מסיר את ההיסטוריה מהתצוגה כאן בלבד — הפניות שמורות אצל הצוות" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
+              <button type="button" class="yt-btn is-main ct-new-btn" data-go-new>${ic('plus')}<span>פנייה חדשה</span></button>
+            </div>
           </div>
           <div class="ct-tk-body" aria-live="polite"><p class="inb-none" role="status">טוען פניות…</p></div>
         </div>
+        <div class="inb-undo" role="status" aria-live="polite" hidden></div>
 
         <div class="ct-panel" data-cpanel="new" role="tabpanel" hidden>
           <div class="ct-panel-head">
@@ -1401,9 +1416,42 @@
     </div>`);
 
     const user = $('.ct-u', page), infoBox = $('.inb-info', page), doneBox = $('.ct-done', page), form = $('.ct-f', page);
-    const updChips = $('[data-upd-chips]', page), updBody = $('[data-upd-body]', page);
-    const cmtChips = $('[data-cmt-chips]', page), cmtBody = $('[data-cmt-body]', page);
-    const tkBody = $('.ct-tk-body', page);
+    const updBar = $('[data-upd-bar]', page), updChips = $('[data-upd-chips]', page), updBody = $('[data-upd-body]', page);
+    const cmtBar = $('[data-cmt-bar]', page), cmtChips = $('[data-cmt-chips]', page), cmtBody = $('[data-cmt-body]', page);
+    const tkBody = $('.ct-tk-body', page), undoBar = $('.inb-undo', page);
+    const clearBtn = (scope) => $(`[data-clear-view="${scope}"]`, page);
+    const resetClearBtn = (btn) => {
+      if (!btn) return;
+      clearTimeout(btn._sureT);
+      delete btn.dataset.sure;
+      btn.classList.remove('is-sure');
+      btn.disabled = false;
+      btn.innerHTML = `${ic('trash')}<span>מחיקת היסטוריה</span>`;
+    };
+    const clearedEmptyHtml = (scope, iconName, title, hint) => `<div class="ct-empty">
+      <span class="ct-empty-ic" aria-hidden="true">${ic(iconName)}</span>
+      <h3>${title}</h3>
+      <p>${hint}</p>
+      <button type="button" class="yt-btn is-soft" data-restore-view="${scope}">שחזור ההיסטוריה</button>
+    </div>`;
+    const hiddenFootHtml = (scope) => {
+      const n = Number(hubHiddenCounts[scope]) || 0;
+      if (!n) return '';
+      return `<div class="inb-hist-foot"><span>${n === 1 ? 'פריט אחד הוסר מהתצוגה' : `${n} פריטים הוסרו מהתצוגה`}</span><button type="button" class="inb-restore-link" data-restore-view="${scope}">הצגה מחדש</button></div>`;
+    };
+    const hideUndo = () => {
+      clearTimeout(undoTimer);
+      undoState = null;
+      undoBar.hidden = true;
+      undoBar.innerHTML = '';
+    };
+    const showUndo = (msg, state) => {
+      clearTimeout(undoTimer);
+      undoState = state;
+      undoBar.innerHTML = `<span>${esc(msg)}</span><div class="inb-undo-acts">${state ? '<button type="button" class="inb-undo-btn" data-undo-hide>ביטול</button>' : ''}<button type="button" class="inb-undo-x" data-close-undo aria-label="סגירה">${ic('x')}</button></div>`;
+      undoBar.hidden = false;
+      undoTimer = setTimeout(hideUndo, 7000);
+    };
     const text = $('textarea', form), who = $('[name=who]', form), back = $('[name=back]', form), no = $('[name=no]', form), send = $('.is-main', form), error = $('.yt-err', form), draftTag = $('.ct-draft-tag', form);
 
     function syncStats() {
@@ -1431,20 +1479,30 @@
     }
 
     function renderUpdates() {
+      const clr = clearBtn('updates');
       if (loadErr) {
         updChips.hidden = true;
+        clr.hidden = true;
+        updBar.hidden = true;
         updBody.innerHTML = `<p class="inb-none" role="alert">${esc(loadErr)} <button type="button" class="yt-btn is-soft" data-retry>לנסות שוב</button></p>`;
         return;
       }
-      if (!loaded) { updChips.hidden = true; updBody.innerHTML = '<p class="inb-none" role="status">טוען…</p>'; return; }
+      if (!loaded) { updChips.hidden = true; clr.hidden = true; updBar.hidden = true; updBody.innerHTML = '<p class="inb-none" role="status">טוען…</p>'; return; }
       const kinds = new Set(hubData.items.map((x) => x.kind));
       updChips.hidden = kinds.size < 2;
       if (!updChips.hidden) {
         const optsList = [['all', 'הכול'], ['reply', 'תשובות'], ['approved', 'אישורים'], ['ticket', 'פניות']].filter(([k]) => k === 'all' || kinds.has(k));
         updChips.innerHTML = optsList.map(([k, l]) => `<button type="button" data-uflt="${k}" aria-pressed="${updFilter === k}">${l}</button>`).join('');
       }
+      clr.hidden = !hubData.items.length;
+      if (clr.hidden) resetClearBtn(clr);
+      updBar.hidden = updChips.hidden && clr.hidden;
       const shown = updFilter === 'all' ? hubData.items : hubData.items.filter((x) => x.kind === updFilter);
       if (!shown.length) {
+        if (!hubData.items.length && (hubCleared.updates || hubHiddenCounts.updates > 0)) {
+          updBody.innerHTML = clearedEmptyHtml('updates', 'bell', 'היסטוריית העדכונים נוקתה', 'התגובות והפניות עצמן שמורות באתר ולא נמחקו.');
+          return;
+        }
         updBody.innerHTML = `<div class="ct-empty">
           <span class="ct-empty-ic" aria-hidden="true">${ic('bell')}</span>
           <h3>עוד אין כאן עדכונים</h3>
@@ -1452,16 +1510,19 @@
         </div>`;
         return;
       }
-      updBody.innerHTML = groupByTime(shown, (x) => x.at).map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map(inboxRow).join('')}</ul></div>`).join('');
+      updBody.innerHTML = groupByTime(shown, (x) => x.at).map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map(inboxRow).join('')}</ul></div>`).join('') + hiddenFootHtml('updates');
     }
 
     function renderComments() {
+      const clr = clearBtn('comments');
       if (loadErr) {
         cmtChips.hidden = true;
+        clr.hidden = true;
+        cmtBar.hidden = true;
         cmtBody.innerHTML = `<p class="inb-none" role="alert">${esc(loadErr)} <button type="button" class="yt-btn is-soft" data-retry>לנסות שוב</button></p>`;
         return;
       }
-      if (!loaded) { cmtChips.hidden = true; cmtBody.innerHTML = '<p class="inb-none" role="status">טוען…</p>'; return; }
+      if (!loaded) { cmtChips.hidden = true; clr.hidden = true; cmtBar.hidden = true; cmtBody.innerHTML = '<p class="inb-none" role="status">טוען…</p>'; return; }
       const all = hubData.mine.comments;
       const pendN = all.filter((c) => c.status === 'pending').length;
       const pubN = all.length - pendN;
@@ -1470,8 +1531,15 @@
         cmtChips.innerHTML = [['all', `הכול (${all.length})`], ['pub', `באתר (${pubN})`], ['pend', `ממתינות (${pendN})`]]
           .map(([k, l]) => `<button type="button" data-cflt="${k}" aria-pressed="${cmtFilter === k}">${l}</button>`).join('');
       }
+      clr.hidden = !all.length;
+      if (clr.hidden) resetClearBtn(clr);
+      cmtBar.hidden = cmtChips.hidden && clr.hidden;
       const shown = all.filter((c) => cmtFilter === 'all' || (cmtFilter === 'pend' ? c.status === 'pending' : c.status !== 'pending'));
       if (!shown.length) {
+        if (!all.length && (hubCleared.comments || hubHiddenCounts.comments > 0)) {
+          cmtBody.innerHTML = clearedEmptyHtml('comments', 'chat', 'היסטוריית התגובות נוקתה', 'התגובות עצמן נשארות מפורסמות בשיעורים ולא נמחקו.');
+          return;
+        }
         cmtBody.innerHTML = `<div class="ct-empty">
           <span class="ct-empty-ic" aria-hidden="true">${ic('chat')}</span>
           <h3>עוד לא כתבת תגובות</h3>
@@ -1479,19 +1547,27 @@
         </div>`;
         return;
       }
-      cmtBody.innerHTML = groupByTime(shown, (c) => c.created_at).map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map(historyCommentRow).join('')}</ul></div>`).join('');
+      cmtBody.innerHTML = groupByTime(shown, (c) => c.created_at).map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><ul class="inb-l">${g.items.map(historyCommentRow).join('')}</ul></div>`).join('') + hiddenFootHtml('comments');
     }
 
     function renderTickets() {
+      const clr = clearBtn('tickets');
       for (const b of $$('[data-tflt]', page)) b.setAttribute('aria-pressed', String(b.dataset.tflt === tktFilter));
       if (loadErr) {
+        clr.hidden = true;
         tkBody.innerHTML = `<p class="inb-none" role="alert">${esc(loadErr)} <button type="button" class="yt-btn is-soft" data-retry>לנסות שוב</button></p>`;
         return;
       }
-      if (!loaded) { tkBody.innerHTML = '<p class="inb-none" role="status">טוען פניות…</p>'; return; }
+      if (!loaded) { clr.hidden = true; tkBody.innerHTML = '<p class="inb-none" role="status">טוען פניות…</p>'; return; }
       const all = hubData.mine.tickets;
+      clr.hidden = !all.length;
+      if (clr.hidden) resetClearBtn(clr);
       const list = all.filter((x) => tktFilter === 'all' || (tktFilter === 'answered' ? Boolean(x.reply_body) : !x.reply_body));
       if (!all.length) {
+        if (hubCleared.tickets || hubHiddenCounts.tickets > 0) {
+          tkBody.innerHTML = clearedEmptyHtml('tickets', 'mail', 'היסטוריית הפניות נוקתה', 'הפניות עצמן שמורות אצל צוות האתר ולא נמחקו.');
+          return;
+        }
         tkBody.innerHTML = `<div class="ct-empty">
           <span class="ct-empty-ic" aria-hidden="true">${ic('mail')}</span>
           <h3>עוד לא נשלחו פניות</h3>
@@ -1509,7 +1585,8 @@
       const visible = sorted.slice(0, ticketLimit), rest = sorted.length - visible.length;
       const groups = groupByTime(visible, (x) => x.replied_at || x.created_at);
       tkBody.innerHTML = groups.map((g) => `<div class="inb-grp"><h3>${esc(g.label)}</h3><div class="ct-tk-list">${g.items.map((item) => ticketCardHtml(item, localMap)).join('')}</div></div>`).join('')
-        + (rest > 0 ? `<button type="button" class="yt-btn is-soft ct-more-tk" data-more-tk>הצגת עוד ${rest === 1 ? 'פנייה אחת' : `${rest} פניות`}</button>` : '');
+        + (rest > 0 ? `<button type="button" class="yt-btn is-soft ct-more-tk" data-more-tk>הצגת עוד ${rest === 1 ? 'פנייה אחת' : `${rest} פניות`}</button>` : '')
+        + hiddenFootHtml('tickets');
     }
 
     function renderAll() {
@@ -1547,15 +1624,31 @@
         const res = await inboxFetch(markSeen, true);
         if (!page.isConnected) return;
         hubData = { items: res?.items || [], mine: res?.mine || { comments: [], tickets: [] } };
+        hubCleared = { updates: res?.cleared?.updates || '', comments: res?.cleared?.comments || '', tickets: res?.cleared?.tickets || '' };
+        hubHidden = {
+          updates: new Set(res?.hidden_items?.updates || []),
+          comments: new Set(res?.hidden_items?.comments || []),
+          tickets: new Set(res?.hidden_items?.tickets || []),
+        };
+        hubHiddenCounts = {
+          updates: Number(res?.hidden_counts?.updates) || 0,
+          comments: Number(res?.hidden_counts?.comments) || 0,
+          tickets: Number(res?.hidden_counts?.tickets) || 0,
+        };
         const knownIds = new Set(hubData.mine.comments.map((c) => c.id));
         for (const p of myPending()) {
+          if (hubCleared.comments && String(p.created_at || '') <= hubCleared.comments) continue;
+          if (hubHidden.comments.has(p.id)) continue;
           if (!knownIds.has(p.id)) hubData.mine.comments.unshift({ id: p.id, root_id: p.parent_id || p.id, is_reply: Boolean(p.parent_id), body: p.body, status: 'pending', created_at: p.created_at, media_path: p.media, likes: 0, replies_count: 0 });
         }
         // גיבוי לפניות מקומיות ישנות ללא owner_hash
         if (!account && !hubData.mine.tickets.length) {
           const legacy = loadMyTickets();
           if (legacy.length) {
-            try { hubData.mine.tickets = await lookupTickets(legacy.map((t) => t.reference), markSeen); } catch {}
+            try {
+              const found = await lookupTickets(legacy.map((t) => t.reference), markSeen);
+              hubData.mine.tickets = found.filter((t) => (!hubCleared.tickets || String(t.replied_at || t.created_at || '') > hubCleared.tickets) && !hubHidden.tickets.has(t.reference));
+            } catch {}
           }
         }
         loaded = true;
@@ -1699,12 +1792,110 @@
       }
     });
 
+    async function hideSingleItem(scope, itemKey, btn) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      let removed = null, idx = -1;
+      if (scope === 'updates') { idx = hubData.items.findIndex((x) => x.key === itemKey); if (idx >= 0) removed = hubData.items[idx]; }
+      else if (scope === 'comments') { idx = hubData.mine.comments.findIndex((x) => x.id === itemKey); if (idx >= 0) removed = hubData.mine.comments[idx]; }
+      else if (scope === 'tickets') { idx = hubData.mine.tickets.findIndex((x) => x.reference === itemKey); if (idx >= 0) removed = hubData.mine.tickets[idx]; }
+      try {
+        await inboxClear(scope, false, itemKey);
+        hubHidden[scope].add(itemKey);
+        if (scope === 'updates' && idx >= 0) {
+          if (removed?.unread) { unreadUpdates = Math.max(0, unreadUpdates - 1); setInboxBadge(unreadUpdates); if (removed.kind === 'ticket') unreadTickets = Math.max(0, unreadTickets - 1); }
+          hubData.items.splice(idx, 1);
+        } else if (scope === 'comments' && idx >= 0) {
+          hubData.mine.comments.splice(idx, 1);
+        } else if (scope === 'tickets' && idx >= 0) {
+          hubData.mine.tickets.splice(idx, 1);
+        }
+        hubHiddenCounts[scope] = (Number(hubHiddenCounts[scope]) || 0) + 1;
+        renderAll();
+        showUndo('הפריט הוסר מהתצוגה (התוכן נשמר באתר)', { kind: 'item', scope, itemKey, item: removed, idx });
+      } catch (err) {
+        btn.disabled = false;
+        showUndo(err.message || 'לא ניתן להסיר כרגע.', null);
+      }
+    }
+
+    async function undoHide() {
+      const st = undoState;
+      if (!st) return;
+      hideUndo();
+      try {
+        await inboxClear(st.scope, true, st.itemKey);
+        hubHidden[st.scope].delete(st.itemKey);
+        hubHiddenCounts[st.scope] = Math.max(0, (Number(hubHiddenCounts[st.scope]) || 0) - 1);
+        if (st.item) {
+          const list = st.scope === 'updates' ? hubData.items : st.scope === 'comments' ? hubData.mine.comments : hubData.mine.tickets;
+          list.splice(Math.min(Math.max(0, st.idx), list.length), 0, st.item);
+          renderAll();
+        } else {
+          loaded = false;
+          renderAll();
+          await loadHub(false);
+        }
+        app?.toast?.('הפריט הוחזר לתצוגה');
+      } catch (err) {
+        app?.toast?.(err.message || 'לא ניתן לשחזר כרגע.');
+      }
+    }
+
+    async function clearView(scope, btn) {
+      if (!btn.dataset.sure) {
+        btn.dataset.sure = '1';
+        btn.classList.add('is-sure');
+        btn.innerHTML = `${ic('trash')}<span>בטוח? מחיקת היסטוריה</span>`;
+        btn._sureT = setTimeout(() => resetClearBtn(btn), 5000);
+        return;
+      }
+      clearTimeout(btn._sureT);
+      btn.disabled = true;
+      const prevCount = scope === 'updates' ? hubData.items.length : scope === 'comments' ? hubData.mine.comments.length : hubData.mine.tickets.length;
+      try {
+        const res = await inboxClear(scope, false);
+        hubCleared[scope] = res?.cleared_at || new Date().toISOString();
+        hubHiddenCounts[scope] = (Number(hubHiddenCounts[scope]) || 0) + prevCount;
+        if (scope === 'updates') { hubData.items = []; unreadUpdates = 0; unreadTickets = 0; setInboxBadge(0); }
+        else if (scope === 'comments') { hubData.mine.comments = []; }
+        else if (scope === 'tickets') { hubData.mine.tickets = []; }
+        resetClearBtn(btn);
+        renderAll();
+        showUndo('ההיסטוריה נוקתה מהתצוגה (התכנים נשמרים באתר)', null);
+      } catch (err) {
+        resetClearBtn(btn);
+        app?.toast?.(err.message || 'לא ניתן לנקות את ההיסטוריה כרגע.');
+      }
+    }
+
+    async function restoreView(scope, btn) {
+      btn.disabled = true;
+      hideUndo();
+      try {
+        await inboxClear(scope, true);
+        hubCleared[scope] = '';
+        hubHidden[scope].clear();
+        hubHiddenCounts[scope] = 0;
+        loaded = false;
+        renderAll();
+        await loadHub(false);
+        app?.toast?.('ההיסטוריה מוצגת שוב');
+      } catch (err) {
+        btn.disabled = false;
+        app?.toast?.(err.message || 'לא ניתן לשחזר את התצוגה כרגע.');
+      }
+    }
+
     page.addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
       if (btn) {
         const d = btn.dataset;
-        if (d.ctab) { setTab(d.ctab); return; }
-        if ('goNew' in d) { doneBox.hidden = true; setTab('new', '#ctBody'); return; }
+        if (d.hideKey && d.hideScope) { hideSingleItem(d.hideScope, d.hideKey, btn); return; }
+        if ('undoHide' in d) { undoHide(); return; }
+        if ('closeUndo' in d) { hideUndo(); return; }
+        if (d.ctab) { hideUndo(); setTab(d.ctab); return; }
+        if ('goNew' in d) { doneBox.hidden = true; hideUndo(); setTab('new', '#ctBody'); return; }
         if (d.goTickets) { tktFilter = d.goTickets; ticketLimit = 6; setTab('tickets'); renderTickets(); return; }
         if ('closeDone' in d) { doneBox.hidden = true; text.focus(); return; }
         if (d.uflt) { updFilter = d.uflt; renderUpdates(); return; }
@@ -1712,6 +1903,8 @@
         if (d.tflt) { tktFilter = d.tflt; ticketLimit = 6; renderTickets(); return; }
         if ('moreTk' in d) { ticketLimit += 10; renderTickets(); return; }
         if ('retry' in d) { loaded = false; renderAll(); loadHub(tab === 'updates'); return; }
+        if (d.clearView) { clearView(d.clearView, btn); return; }
+        if (d.restoreView) { restoreView(d.restoreView, btn); return; }
         if (d.delPending) {
           btn.disabled = true;
           const ok = await deleteMyPending(d.delPending, d.media);
@@ -2825,9 +3018,15 @@
   async function inboxFetch(seen, history = false) {
     const tickets = account ? [] : loadMyTickets().map((t) => t.reference);
     const key = inboxKey(tickets.length > 0);
-    if (!key && !account) return { items: [], unread: 0, mine: { comments: [], tickets: [] } };
+    if (!key && !account) return { items: [], unread: 0, mine: { comments: [], tickets: [] }, cleared: { updates: '', comments: '', tickets: '' } };
     const body = { owner_key: key, seen, ...(history && { history: true }), ...(tickets.length && { references: tickets }) };
     return account ? accountFetch('/v1/inbox', { method: 'POST', body }) : apiFetch('/v1/inbox', { method: 'POST', body });
+  }
+  async function inboxClear(scope, restore = false, itemKey = null) {
+    const key = inboxKey(false);
+    if (!key && !account) return { ok: true, scope, cleared_at: null };
+    const body = { owner_key: key, scope, ...(restore && { restore: true }), ...(itemKey ? { item_key: itemKey } : {}) };
+    return account ? accountFetch('/v1/inbox/clear', { method: 'POST', body }) : apiFetch('/v1/inbox/clear', { method: 'POST', body });
   }
   // בעליית האתר, כשחוזרים אליו, וכל חמש דקות כשהוא פתוח. הודעה קטנה רק על מה שעוד לא הודענו עליו
   async function refreshInbox(force) {
@@ -2995,9 +3194,10 @@
       <span class="inb-b"><span class="inb-top"><b>${esc(inboxTitle(x))}</b>${x.unread ? '<i class="inb-dot" aria-label="חדש"></i>' : ''}</span>
         ${text}${quote ? `<span class="inb-q" dir="auto">${x.kind === 'ticket' ? 'הפנייה שלכם: ' : x.kind === 'reply' ? 'התגובה שלכם: ' : ''}${esc(quote)}</span>` : ''}
         <small>${esc(where)}${where ? ' · ' : ''}<time datetime="${esc(x.at)}">${ago(x.at)}</time></small></span>${inboxThumb(it)}`;
-    if (x.kind === 'ticket') return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="#/contact" data-open-tickets>${inner}</a></li>`;
-    if (!it) return `<li class="inb-i${x.unread ? ' is-new' : ''}"><div>${inner}</div></li>`;
-    return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="${esc(window.ShiurimLesson.href(x.media_path))}" data-seek="${esc(x.comment_id)}" data-root="${esc(x.root_id || '')}" data-media="${esc(x.media_path)}">${inner}</a></li>`;
+    const rm = `<button type="button" class="inb-rm" data-hide-scope="updates" data-hide-key="${esc(x.key)}" aria-label="הסרת העדכון מהתצוגה" title="הסרה מהתצוגה (לא מוחק מהאתר)">${ic('x')}</button>`;
+    if (x.kind === 'ticket') return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="#/contact" data-open-tickets>${inner}</a>${rm}</li>`;
+    if (!it) return `<li class="inb-i${x.unread ? ' is-new' : ''}"><div>${inner}</div>${rm}</li>`;
+    return `<li class="inb-i${x.unread ? ' is-new' : ''}"><a href="${esc(window.ShiurimLesson.href(x.media_path))}" data-seek="${esc(x.comment_id)}" data-root="${esc(x.root_id || '')}" data-media="${esc(x.media_path)}">${inner}</a>${rm}</li>`;
   }
 
   function historyCommentRow(c) {
@@ -3011,12 +3211,13 @@
     const meta = `<small>${esc(where)} · <time datetime="${esc(c.created_at)}">${ago(c.created_at)}</time>${stats}</small>`;
     const body = `<span class="inb-b"><span class="inb-top"><b>${c.is_reply ? 'תשובה שכתבתם' : 'תגובה שכתבתם'}</b>${badge}</span>
       <span class="inb-t" dir="auto">${esc(c.body)}</span>${meta}</span>${inboxThumb(it)}`;
+    const rm = `<button type="button" class="inb-rm" data-hide-scope="comments" data-hide-key="${esc(c.id)}" aria-label="הסרת התגובה מהתצוגה" title="הסרה מהתצוגה (לא מוחק מהאתר)">${ic('x')}</button>`;
     if (pending) {
-      return `<li class="inb-i is-hist" data-hc="${esc(c.id)}"><div><span class="inb-ic is-wait" aria-hidden="true">${ic('chat')}</span>${body}</div>
-        <div class="inb-hacts">${it ? `<a class="yt-btn is-quiet" href="${esc(window.ShiurimLesson.href(c.media_path))}">לשיעור</a>` : ''}<button type="button" class="yt-btn is-quiet is-danger" data-del-pending="${esc(c.id)}" data-media="${esc(c.media_path || '')}">ביטול ומחיקה</button></div></li>`;
+      return `<li class="inb-i is-hist has-acts" data-hc="${esc(c.id)}"><div><span class="inb-ic is-wait" aria-hidden="true">${ic('chat')}</span>${body}</div>${rm}
+        <div class="inb-hacts">${it ? `<a class="yt-btn is-quiet" href="${esc(window.ShiurimLesson.href(c.media_path))}">לשיעור</a>` : ''}<button type="button" class="yt-btn is-quiet is-danger" data-del-pending="${esc(c.id)}" data-media="${esc(c.media_path || '')}">ביטול ומחיקה אמיתית</button></div></li>`;
     }
-    if (!it) return `<li class="inb-i is-hist"><div><span class="inb-ic is-ok" aria-hidden="true">${ic('chat')}</span>${body}</div></li>`;
-    return `<li class="inb-i is-hist"><a href="${esc(window.ShiurimLesson.href(c.media_path))}" data-seek="${esc(c.id)}" data-root="${esc(c.root_id || '')}" data-media="${esc(c.media_path)}"><span class="inb-ic is-ok" aria-hidden="true">${ic('chat')}</span>${body}</a></li>`;
+    if (!it) return `<li class="inb-i is-hist"><div><span class="inb-ic is-ok" aria-hidden="true">${ic('chat')}</span>${body}</div>${rm}</li>`;
+    return `<li class="inb-i is-hist"><a href="${esc(window.ShiurimLesson.href(c.media_path))}" data-seek="${esc(c.id)}" data-root="${esc(c.root_id || '')}" data-media="${esc(c.media_path)}"><span class="inb-ic is-ok" aria-hidden="true">${ic('chat')}</span>${body}</a>${rm}</li>`;
   }
 
   function mountInbox(host) {

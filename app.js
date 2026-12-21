@@ -394,6 +394,7 @@
     let html = '';
     html += systemHero(latestP, latestM);
     html += row('המשך האזנה', cont.filter(i => filter === 'all' || (filter === 'm' ? i.kind === 'm' : filter === 'i' ? i.iyun : i.kind === 'p' && !i.iyun)).map(i => wideCard(i, { showProg: true })));
+    html += promoBoard();
     // כל שיעור שעלה ב־7 הימים האחרונים מקבל כרטיס משלו (מהחדש לישן), בלי השיעורים שכבר מוצגים למעלה ב"עכשיו באתר"
     const heroIds = new Set([latestM?.id, ...weekLessons().map(i => i.id)].filter(Boolean));
     const freshCards = fresh.filter(i => !heroIds.has(i.id));
@@ -2023,103 +2024,74 @@
     if (window.WANT_INSTALL && isIOS && !standalone) openGuide();
   }
 
-  // ---------- תשדירי וידאו קולנועיים צפים (צד שמאל למעלה, פעם אחת למשתמש, לא חוסם גלישה) ----------
-  function initSpots() {
+  // ---------- לוח תשדירים מובנה בדף הבית (פעיל ל-3 ימים: 21.12.2026–24.12.2026, כחלק טבעי מהלוח) ----------
+  const PROMO_UNTIL = Date.parse('2026-12-24T23:59:59+02:00');
+  const PROMO_IDS = ['arachin-siyum-2026', 'features-2026'];
+  function activePromoIds() {
+    const forced = params.get('spot');
+    if (forced === '1') return [PROMO_IDS[0]];
+    if (forced === '2') return [PROMO_IDS[1]];
+    if (forced === 'all') return [...PROMO_IDS];
+    if (Date.now() > PROMO_UNTIL) return [];
+    const dismissed = new Set(store.get('spotDismissed', []));
+    return PROMO_IDS.filter(id => !dismissed.has(id));
+  }
+  function promoBoard() {
+    const ids = activePromoIds();
+    if (!ids.length) return '';
     const arN = masechet['ערכין']?.items.length || 49;
     const arImg = esc(HERO(MART['ערכין'] || ART['ערכין'] || FALLBACK, 900));
-    const SPOTS = [
-      {
-        id: 'arachin-siyum-2026',
-        label: 'סיום מסכת ערכין',
-        kind: 'is-arakhin',
-        bg: arImg,
-        beats: [
-          { ms: 1400, cls: 'b-open', html: `<span class="sp-cred">שיעורי הרב ולדומירסקי</span><i class="sp-hair"></i><strong class="sp-cine">סיימנו</strong>` },
-          { ms: 1200, cls: 'b-split', html: `<span class="sp-wm" aria-hidden="true">ט׳</span><span class="sp-over">סדר קדשים</span><strong class="sp-cine is-xl">מסכת</strong>` },
-          { ms: 1900, cls: 'b-hero', html: `<span class="sp-over is-gold">הדרן עלך</span><i class="sp-hair is-wide"></i><strong class="sp-cine is-title">ערכין</strong><i class="sp-hair is-wide"></i><span class="sp-under">סדר קדשים · במלואה</span>` },
-          { ms: 1650, cls: 'b-stats', html: `<div class="sp-nums"><div><b>9</b><span>פרקים</span></div><i></i><div><b>${arN}</b><span>שיעורים</span></div></div><span class="sp-under">טקסט המשנה וברטנורא בכל שיעור</span>` },
-          { ms: 0, cls: 'b-end', html: `<span class="sp-end-k">הדרן עלך · מסכת ערכין</span><strong class="sp-end-h">כל המסכת עכשיו באתר</strong><p class="sp-end-p">ט׳ פרקים · ${arN} שיעורים מלאים</p><div class="sp-end-a"><a class="sp-cta is-gold" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a><button type="button" class="sp-replay" aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
-        ],
-      },
-      {
-        id: 'features-2026',
-        label: 'חדש באתר: תגובות ואזור אישי',
-        kind: 'is-noir',
-        bg: '',
-        beats: [
-          { ms: 1350, cls: 'b-noir1', html: `<span class="sp-cred">חדש באתר השיעורים</span><strong class="sp-cine is-med">יש שאלה</strong><span class="sp-subline">באמצע השיעור?</span>` },
-          { ms: 1350, cls: 'b-quote', html: `<span class="sp-qmark" aria-hidden="true">״</span><i class="sp-vline"></i><div class="sp-qcopy"><strong class="sp-cine is-sm">שואלים ישירות</strong><span class="sp-subline">תגובות ושאלות מתחת לכל שיעור</span></div>` },
-          { ms: 1500, cls: 'b-rabbi', html: `<span class="sp-over is-gold">תשובה ישירה בשרשור</span><i class="sp-hair"></i><strong class="sp-cine is-title">הרב משיב</strong><i class="sp-hair"></i>` },
-          { ms: 1550, cls: 'b-pulse', html: `<span class="sp-ripple" aria-hidden="true"><i></i><b></b></span><strong class="sp-cine is-sm">ומתעדכנים מיד</strong><span class="sp-under">באזור האישי · מסונכרן עם Google</span>` },
-          { ms: 0, cls: 'b-end', html: `<span class="sp-end-k">חדש באתר</span><strong class="sp-end-h">תגובות ואזור אישי</strong><p class="sp-end-p">שואלים על השיעור, מקבלים תשובה ומתעדכנים בכל מכשיר</p><div class="sp-end-a"><a class="sp-cta is-light" href="#/inbox">כניסה לאזור האישי</a><button type="button" class="sp-replay" aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
-        ],
-      },
-    ];
-    const forced = params.get('spot');
-    const seen = new Set(store.get('spotSeen', []));
-    const pick = forced === '1' ? SPOTS[0] : forced === '2' ? SPOTS[1] : SPOTS.find(s => !seen.has(s.id));
-    if (!pick) return;
-
-    let box = null, timer = null;
-    const totalMs = pick.beats.reduce((s, b) => s + b.ms, 0);
-    const stop = () => { clearTimeout(timer); timer = null; };
-    const close = () => {
-      stop();
-      if (!box) return;
-      const cur = box; box = null;
-      cur.classList.remove('is-in');
-      setTimeout(() => cur.remove(), 260);
+    const cards = {
+      'arachin-siyum-2026': `<article class="promo-card is-arakhin" data-promo="arachin-siyum-2026">
+        <div class="sp-bg" aria-hidden="true"><img src="${arImg}" alt="" loading="lazy"><div class="sp-sunshaft"></div><div class="sp-motes">${'<i></i>'.repeat(5)}</div><i class="sp-vig"></i></div>
+        <button class="promo-x" type="button" data-promo-dismiss="arachin-siyum-2026" aria-label="הסתרת הכרטיס">${icon('x')}</button>
+        <div class="promo-in">
+          <span class="promo-tag is-gold">הדרן עלך · סדר קדשים</span>
+          <h3 class="promo-h">סיום מסכת ערכין</h3>
+          <p class="promo-p">9 פרקים · ${arN} שיעורים מלאים באתר, עם טקסט המשנה ופירוש ברטנורא בכל שיעור.</p>
+          <a class="sp-cta is-gold" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a>
+        </div>
+      </article>`,
+      'features-2026': `<article class="promo-card is-noir" data-promo="features-2026">
+        <div class="sp-bg" aria-hidden="true"><i class="sp-beam"></i><i class="sp-vig"></i></div>
+        <button class="promo-x" type="button" data-promo-dismiss="features-2026" aria-label="הסתרת הכרטיס">${icon('x')}</button>
+        <div class="promo-in">
+          <span class="promo-tag is-live"><i aria-hidden="true"></i>חדש באתר</span>
+          <h3 class="promo-h">תגובות ואזור אישי</h3>
+          <p class="promo-p">יש שאלה באמצע השיעור? שואלים ישירות בשרשור, מקבלים תשובה מהרב ומתעדכנים בכל מכשיר.</p>
+          <a class="sp-cta is-light" href="#/inbox">כניסה לאזור האישי</a>
+        </div>
+      </article>`,
     };
-    function playFrom(idx) {
-      if (!box) return;
-      stop();
-      const b = pick.beats[idx];
-      if (!b) return;
-      box.dataset.beat = b.cls;
-      box.classList.toggle('is-end', b.cls === 'b-end');
-      const flare = $('.sp-flare', box);
-      if (flare && idx > 0) { flare.classList.remove('is-go'); void flare.offsetWidth; flare.classList.add('is-go'); }
-      const stage = $('.sp-stage', box);
-      stage.innerHTML = `<div class="sp-frame ${b.cls}">${b.html}</div>`;
-      if (idx === 0) {
-        const bg = $('.sp-bg img', box);
-        if (bg) { bg.style.animation = 'none'; void bg.offsetWidth; bg.style.animation = ''; }
-        const barEl = $('.sp-bar i', box);
-        barEl.style.animation = 'none';
-        void barEl.offsetWidth;
-        barEl.style.animation = `spProg ${totalMs}ms linear forwards`;
+    const shown = ids.map(id => cards[id]).filter(Boolean);
+    if (!shown.length) return '';
+    return `<section class="row promo-row" aria-label="מיוחד באתר">
+      <div class="row-head"><h2>מיוחד באתר</h2></div>
+      <div class="promo-board${shown.length === 1 ? ' is-one' : ''}">${shown.join('')}</div>
+    </section>`;
+  }
+  function initSpots() {
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('[data-promo-dismiss]');
+      if (!btn) return;
+      const id = btn.dataset.promoDismiss;
+      const card = btn.closest('.promo-card');
+      const board = btn.closest('.promo-board');
+      const rowEl = btn.closest('.promo-row');
+      if (!params.get('spot')) {
+        const dismissed = new Set(store.get('spotDismissed', []));
+        dismissed.add(id);
+        store.set('spotDismissed', [...dismissed]);
       }
-      if (b.ms > 0) timer = setTimeout(() => playFrom(idx + 1), b.ms);
-    }
-    function launch() {
-      if (box || document.hidden) return;
-      if (!forced && (!np.hidden || document.body.classList.contains('feedback-open') || !$('#adminLayer')?.hidden || building)) return;
-      if (!forced) { seen.add(pick.id); store.set('spotSeen', [...seen]); }
-      box = document.createElement('aside');
-      box.className = `spot ${pick.kind}${pick.bg ? ' has-film' : ''}`;
-      box.setAttribute('role', 'region');
-      box.setAttribute('aria-label', pick.label);
-      box.innerHTML = `<div class="sp-bg" aria-hidden="true">${pick.bg ? `<img src="${pick.bg}" alt=""><div class="sp-sunshaft"></div><div class="sp-motes">${'<i></i>'.repeat(6)}</div>` : '<i class="sp-beam"></i>'}<i class="sp-vig"></i></div>
-        <svg class="sp-grain" aria-hidden="true"><filter id="spGrainF"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#spGrainF)"/></svg>
-        <div class="sp-flare" aria-hidden="true"></div>
-        <div class="sp-lb top" aria-hidden="true"></div><div class="sp-lb bot" aria-hidden="true"></div>
-        <button class="sp-x" type="button" aria-label="סגירה">${icon('x')}</button>
-        <div class="sp-stage"></div>
-        <div class="sp-bar" aria-hidden="true"><i></i></div>`;
-      document.body.append(box);
-      box.addEventListener('click', e => {
-        if (e.target.closest('.sp-x')) { close(); return; }
-        if (e.target.closest('.sp-replay')) { playFrom(0); return; }
-        if (e.target.closest('.sp-cta')) close();
-      });
-      requestAnimationFrame(() => {
-        if (!box) return;
-        box.classList.add('is-in');
-        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        playFrom(reduced ? pick.beats.length - 1 : 0);
-      });
-    }
-    setTimeout(launch, forced ? 300 : 1800);
+      if (card) {
+        card.classList.add('is-gone');
+        setTimeout(() => {
+          card.remove();
+          if (board && !board.children.length) rowEl?.remove();
+          else if (board && board.children.length === 1) board.classList.add('is-one');
+        }, 200);
+      }
+    });
   }
 
   // audio + getNowFrom — לסטטיסטיקות (analytics.js): מודדים כמה נשמע בפועל ומאיפה הופעל השיעור
