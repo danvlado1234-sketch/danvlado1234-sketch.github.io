@@ -851,6 +851,7 @@
     window.ShiurimLesson?.onRoute();
     window.ShiurimCommunity?.onRoute();
     window.SHIURIM_ANALYTICS?.onRoute?.();
+    mountCampaign();
   }
   // רקע לפי הדף (מצב יום): הבית — נוף/שמיים; כל סדרה — מהכריכה שלה, מטושטש (כמו ספוטיפיי/אפל מיוזיק)
   const pageBg = document.createElement('div'); pageBg.className = 'pagebg'; pageBg.setAttribute('aria-hidden', 'true'); document.body.prepend(pageBg);
@@ -2024,75 +2025,180 @@
     if (window.WANT_INSTALL && isIOS && !standalone) openGuide();
   }
 
-  // ---------- לוח תשדירים מובנה בדף הבית (פעיל ל-3 ימים: 21.12.2026–24.12.2026, כחלק טבעי מהלוח) ----------
+  // ---------- תשדיר קמפיין מובנה בדף הבית (פעיל ל-3 ימים: 21.12–24.12.2026, בלי כותרת מעל, עם מושן ומשיחות צבע) ----------
   const PROMO_UNTIL = Date.parse('2026-12-24T23:59:59+02:00');
-  const PROMO_IDS = ['arachin-siyum-2026', 'features-2026'];
-  function activePromoIds() {
-    const forced = params.get('spot');
-    if (forced === '1') return [PROMO_IDS[0]];
-    if (forced === '2') return [PROMO_IDS[1]];
-    if (forced === 'all') return [...PROMO_IDS];
-    if (Date.now() > PROMO_UNTIL) return [];
-    const dismissed = new Set(store.get('spotDismissed', []));
-    return PROMO_IDS.filter(id => !dismissed.has(id));
-  }
+  const CAMP_KEY = 'campDismissed';
+  const CAMP_VER = '2026-12-21';
+  let campCtrl = null;
   function promoBoard() {
-    const ids = activePromoIds();
-    if (!ids.length) return '';
-    const arN = masechet['ערכין']?.items.length || 49;
-    const arImg = esc(HERO(MART['ערכין'] || ART['ערכין'] || FALLBACK, 900));
-    const cards = {
-      'arachin-siyum-2026': `<article class="promo-card is-arakhin" data-promo="arachin-siyum-2026">
-        <div class="sp-bg" aria-hidden="true"><img src="${arImg}" alt="" loading="lazy"><div class="sp-sunshaft"></div><div class="sp-motes">${'<i></i>'.repeat(5)}</div><i class="sp-vig"></i></div>
-        <button class="promo-x" type="button" data-promo-dismiss="arachin-siyum-2026" aria-label="הסתרת הכרטיס">${icon('x')}</button>
-        <div class="promo-in">
-          <span class="promo-tag is-gold">הדרן עלך · סדר קדשים</span>
-          <h3 class="promo-h">סיום מסכת ערכין</h3>
-          <p class="promo-p">9 פרקים · ${arN} שיעורים מלאים באתר, עם טקסט המשנה ופירוש ברטנורא בכל שיעור.</p>
-          <a class="sp-cta is-gold" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a>
-        </div>
-      </article>`,
-      'features-2026': `<article class="promo-card is-noir" data-promo="features-2026">
-        <div class="sp-bg" aria-hidden="true"><i class="sp-beam"></i><i class="sp-vig"></i></div>
-        <button class="promo-x" type="button" data-promo-dismiss="features-2026" aria-label="הסתרת הכרטיס">${icon('x')}</button>
-        <div class="promo-in">
-          <span class="promo-tag is-live"><i aria-hidden="true"></i>חדש באתר</span>
-          <h3 class="promo-h">תגובות ואזור אישי</h3>
-          <p class="promo-p">יש שאלה באמצע השיעור? שואלים ישירות בשרשור, מקבלים תשובה מהרב ומתעדכנים בכל מכשיר.</p>
-          <a class="sp-cta is-light" href="#/inbox">כניסה לאזור האישי</a>
-        </div>
-      </article>`,
-    };
-    const shown = ids.map(id => cards[id]).filter(Boolean);
-    if (!shown.length) return '';
-    return `<section class="row promo-row" aria-label="מיוחד באתר">
-      <div class="row-head"><h2>מיוחד באתר</h2></div>
-      <div class="promo-board${shown.length === 1 ? ' is-one' : ''}">${shown.join('')}</div>
+    const forced = params.get('spot');
+    if (!forced) {
+      if (Date.now() > PROMO_UNTIL) return '';
+      if (store.get(CAMP_KEY, '') === CAMP_VER) return '';
+    }
+    const startIdx = forced === '2' ? 1 : 0;
+    return `<section class="camp is-arakhin" id="campBanner" role="region" aria-label="תשדיר באתר" data-start="${startIdx}">
+      <div class="camp-bg" aria-hidden="true"></div>
+      <div class="camp-wash" aria-hidden="true"></div>
+      <div class="camp-brush-wrap" aria-hidden="true"></div>
+      <div class="camp-flare" aria-hidden="true"></div>
+      <span class="camp-wm" aria-hidden="true"></span>
+      <button class="camp-x" type="button" data-camp-close aria-label="סגירת התשדיר">${icon('x')}</button>
+      <div class="camp-stage"></div>
+      <div class="camp-bars" role="tablist" aria-label="מעבר בין תשדירים">
+        <button type="button" class="camp-seg" data-camp-go="0" aria-label="תשדיר 1: סיום מסכת ערכין"><i><b></b></i></button>
+        <button type="button" class="camp-seg" data-camp-go="1" aria-label="תשדיר 2: תגובות ואזור אישי"><i><b></b></i></button>
+      </div>
     </section>`;
   }
-  function initSpots() {
-    document.addEventListener('click', e => {
-      const btn = e.target.closest('[data-promo-dismiss]');
-      if (!btn) return;
-      const id = btn.dataset.promoDismiss;
-      const card = btn.closest('.promo-card');
-      const board = btn.closest('.promo-board');
-      const rowEl = btn.closest('.promo-row');
-      if (!params.get('spot')) {
-        const dismissed = new Set(store.get('spotDismissed', []));
-        dismissed.add(id);
-        store.set('spotDismissed', [...dismissed]);
+  function mountCampaign() {
+    if (campCtrl) { campCtrl.stop(); campCtrl = null; }
+    const el = $('#campBanner');
+    if (!el) return;
+    const arN = masechet['ערכין']?.items.length || 49;
+    const arImg = esc(HERO(MART['ערכין'] || ART['ערכין'] || FALLBACK, 900));
+    const BRUSH_AR = `<svg class="camp-brush" viewBox="0 0 800 260" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="cBr1" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f2c464" stop-opacity="0.36"/><stop offset="55%" stop-color="#c96b2c" stop-opacity="0.2"/><stop offset="100%" stop-color="#c96b2c" stop-opacity="0"/></linearGradient>
+        <linearGradient id="cBr2" x1="1" y1="0" x2="0" y2="0"><stop offset="0%" stop-color="#ffdfa0" stop-opacity="0.56"/><stop offset="100%" stop-color="#ffdfa0" stop-opacity="0"/></linearGradient>
+      </defs>
+      <path class="cb-fill" d="M820 44 C690 22, 570 68, 430 88 C560 112, 690 128, 820 116 Z" fill="url(#cBr1)"/>
+      <path class="cb-stroke" d="M810 142 C670 124, 520 156, 360 146" fill="none" stroke="url(#cBr2)" stroke-width="4" stroke-linecap="round"/>
+      <path class="cb-stroke is-d2" d="M790 198 C650 184, 550 212, 460 202" fill="none" stroke="url(#cBr2)" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+    </svg>`;
+    const BRUSH_NOIR = `<svg class="camp-brush" viewBox="0 0 800 260" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="cBr3" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0c264" stop-opacity="0.34"/><stop offset="48%" stop-color="#a63c4f" stop-opacity="0.3"/><stop offset="100%" stop-color="#a63c4f" stop-opacity="0"/></linearGradient>
+        <linearGradient id="cBr4" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#e8b85a" stop-opacity="0.48"/><stop offset="100%" stop-color="#e8b85a" stop-opacity="0"/></linearGradient>
+      </defs>
+      <path class="cb-fill" d="M-20 215 C140 165, 300 210, 490 120 C610 64, 710 40, 820 56 L820 126 C680 122, 560 164, 410 218 C250 266, 95 245, -20 260 Z" fill="url(#cBr3)"/>
+      <path class="cb-stroke" d="M40 72 C190 36, 310 92, 460 54" fill="none" stroke="url(#cBr4)" stroke-width="3.5" stroke-linecap="round"/>
+    </svg>`;
+    const SPOTS = [
+      {
+        kind: 'is-arakhin',
+        bg: `<img src="${arImg}" alt=""><div class="sp-sunshaft"></div><div class="sp-motes">${'<i></i>'.repeat(6)}</div>`,
+        brush: BRUSH_AR,
+        wm: 'ט׳',
+        beats: [
+          { ms: 1450, cls: 'cb-open', html: `<span class="camp-k">שיעורי הרב ולדומירסקי</span><strong class="camp-cine">סיימנו</strong><span class="camp-sub">סדר קדשים · מסכת שלמה באתר</span>` },
+          { ms: 1600, cls: 'cb-hero', html: `<span class="camp-k">הדרן עלך · סדר קדשים</span><strong class="camp-cine is-gold">מסכת ערכין</strong><span class="camp-sub">כל השיעורים פתוחים להאזנה וללימוד</span>` },
+          { ms: 1700, cls: 'cb-stats', html: `<div class="camp-bignums"><div><b>9</b><span>פרקים</span></div><i></i><div><b>${arN}</b><span>שיעורים</span></div></div><span class="camp-sub">עם טקסט המשנה ופירוש ברטנורא · ובקרוב תמורה</span>` },
+          { ms: 5600, cls: 'cb-end', html: `<span class="camp-k">הדרן עלך · סדר קדשים</span><h2 class="camp-h">מסכת ערכין</h2><p class="camp-sub">כל המסכת עכשיו באתר — ובקרוב מתחילים מסכת תמורה</p><div class="camp-stats"><span><b>9</b> פרקים</span><i></i><span><b>${arN}</b> שיעורים מלאים</span><i></i><span>עם ברטנורא</span></div><div class="camp-acts"><a class="cta-gold" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a><button type="button" class="cta-replay" data-camp-replay aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
+        ],
+      },
+      {
+        kind: 'is-noir',
+        bg: `<i class="sp-beam"></i>`,
+        brush: BRUSH_NOIR,
+        wm: '״',
+        beats: [
+          { ms: 1450, cls: 'cb-open', html: `<span class="camp-k">חדש באתר השיעורים</span><strong class="camp-cine">יש שאלה?</strong><span class="camp-sub">באמצע השיעור — שואלים ישר במקום</span>` },
+          { ms: 1650, cls: 'cb-hero', html: `<span class="camp-k">תשובה ישירה בשרשור</span><strong class="camp-cine is-gold">הרב משיב</strong><span class="camp-sub">תגובות ושאלות מתחת לכל שיעור, והתראות בזמן אמת</span>` },
+          { ms: 5600, cls: 'cb-end', html: `<span class="camp-k">חדש באתר השיעורים</span><h2 class="camp-h">תגובות ואזור אישי</h2><p class="camp-sub">יש שאלה באמצע השיעור? שואלים ישירות, מקבלים תשובה מהרב ומתעדכנים בכל מכשיר עם Google</p><div class="camp-acts"><a class="cta-cream" href="#/inbox">כניסה לאזור האישי</a><button type="button" class="cta-replay" data-camp-replay aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
+        ],
+      },
+    ];
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let spotIdx = Number(el.dataset.start) || 0, beatIdx = 0, timer = null, paused = false, inView = true, remMs = 0, startedAt = 0;
+    const bgEl = $('.camp-bg', el), brushEl = $('.camp-brush-wrap', el), wmEl = $('.camp-wm', el), stageEl = $('.camp-stage', el), flareEl = $('.camp-flare', el);
+    const segs = [...el.querySelectorAll('.camp-seg')];
+
+    const clearT = () => { clearTimeout(timer); timer = null; };
+    const totalMs = (s) => s.beats.reduce((sum, b) => sum + b.ms, 0);
+    function pulseFlare() {
+      if (!flareEl || reduced) return;
+      flareEl.classList.remove('is-go');
+      void flareEl.offsetWidth;
+      flareEl.classList.add('is-go');
+    }
+    function syncBars(sIdx, fromStart) {
+      const dur = totalMs(SPOTS[sIdx]);
+      segs.forEach((seg, i) => {
+        seg.setAttribute('aria-selected', String(i === sIdx));
+        const fill = seg.querySelector('b');
+        fill.style.animation = 'none';
+        fill.style.width = i < sIdx ? '100%' : '0%';
+        if (i === sIdx) {
+          if (reduced) { fill.style.width = '100%'; }
+          else if (fromStart) {
+            void fill.offsetWidth;
+            fill.style.animation = `spProg ${dur}ms linear forwards`;
+            fill.style.animationPlayState = paused ? 'paused' : 'running';
+          }
+        }
+      });
+    }
+    function schedule(ms) {
+      clearT();
+      if (reduced || !el.isConnected) return;
+      remMs = ms;
+      startedAt = Date.now();
+      if (paused || !inView || document.hidden) return;
+      timer = setTimeout(() => {
+        const s = SPOTS[spotIdx];
+        if (beatIdx + 1 < s.beats.length) showBeat(beatIdx + 1);
+        else loadSpot((spotIdx + 1) % SPOTS.length);
+      }, ms);
+    }
+    function showBeat(bIdx) {
+      if (!el.isConnected) return;
+      beatIdx = bIdx;
+      const s = SPOTS[spotIdx], b = s.beats[bIdx];
+      el.dataset.beat = b.cls;
+      if (bIdx > 0) pulseFlare();
+      stageEl.innerHTML = `<div class="camp-in ${b.cls}">${b.html}</div>`;
+      schedule(b.ms);
+    }
+    function loadSpot(idx) {
+      if (!el.isConnected) return;
+      spotIdx = idx;
+      const s = SPOTS[idx];
+      el.classList.remove('is-arakhin', 'is-noir');
+      el.classList.add(s.kind);
+      bgEl.innerHTML = s.bg;
+      brushEl.innerHTML = s.brush;
+      wmEl.textContent = s.wm;
+      pulseFlare();
+      syncBars(idx, true);
+      showBeat(reduced ? s.beats.length - 1 : 0);
+    }
+    function setPaused(next) {
+      if (paused === next) return;
+      paused = next;
+      const activeFill = segs[spotIdx]?.querySelector('b');
+      if (activeFill && !reduced) activeFill.style.animationPlayState = paused ? 'paused' : 'running';
+      if (paused) {
+        if (timer) { remMs = Math.max(250, remMs - (Date.now() - startedAt)); clearT(); }
+      } else if (remMs > 0 && inView && !document.hidden) {
+        schedule(remMs);
       }
-      if (card) {
-        card.classList.add('is-gone');
-        setTimeout(() => {
-          card.remove();
-          if (board && !board.children.length) rowEl?.remove();
-          else if (board && board.children.length === 1) board.classList.add('is-one');
-        }, 200);
+    }
+    const onVis = () => setPaused(document.hidden || !inView);
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => {
+      inView = ents.some(e => e.isIntersecting);
+      setPaused(!inView || document.hidden);
+    }, { threshold: 0.25 }) : null;
+    io?.observe(el);
+    document.addEventListener('visibilitychange', onVis);
+    el.addEventListener('pointerenter', () => setPaused(true));
+    el.addEventListener('pointerleave', () => setPaused(false));
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-camp-close]')) {
+        clearT();
+        if (!params.get('spot')) store.set(CAMP_KEY, CAMP_VER);
+        el.classList.add('is-gone');
+        setTimeout(() => { io?.disconnect(); document.removeEventListener('visibilitychange', onVis); el.remove(); }, 220);
+        return;
       }
+      const go = e.target.closest('[data-camp-go]');
+      if (go) { paused = false; loadSpot(Number(go.dataset.campGo) || 0); return; }
+      if (e.target.closest('[data-camp-replay]')) { paused = false; loadSpot(spotIdx); }
     });
+    loadSpot(spotIdx);
+    campCtrl = { stop() { clearT(); io?.disconnect(); document.removeEventListener('visibilitychange', onVis); } };
   }
+  function initSpots() { mountCampaign(); }
 
   // audio + getNowFrom — לסטטיסטיקות (analytics.js): מודדים כמה נשמע בפועל ומאיפה הופעל השיעור
   window.SHIURIM_APP = { items, byId, fullName, seriesName, epName, seriesHref, toast, artOf, IMG, getNowId: () => nowId, audio, getNowFrom: () => nowFrom, navigate, pushOverlay, popOverlay,
@@ -2102,6 +2208,5 @@
   initNavState();
   sideList();
   route();
-  initSpots();
   if ((SNAP.failed || []).some(p => p.endsWith('list.json'))) toast('חלק מהשיעורים לא נטענו — כדאי לרענן את הדף');
 })();
