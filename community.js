@@ -635,7 +635,7 @@
     let reply = null, sending = false, sendKey = newUuid();
     const draftKey = () => id + (reply ? `>${reply.root}` : '');
     const form = el(`<form class="yt-dock" novalidate>
-      <div class="yt-replying" hidden><span>משיב ל-<b dir="auto"></b></span><button type="button" class="yt-rep-x" aria-label="ביטול התשובה">${ic('x')}</button></div>
+      <div class="yt-replying" hidden><span>בתגובה לדברי <b dir="auto"></b></span><button type="button" class="yt-rep-x" aria-label="ביטול התשובה">${ic('x')}</button></div>
       <div class="yt-who-fold"><div><p class="yt-err" role="alert" hidden></p><div class="yt-who-row"><span class="yt-me"></span><button type="button" class="yt-btn is-quiet" data-no>ביטול</button></div></div></div>
       <div class="yt-bar">
         ${face(teamName() || authorName(), false)}
@@ -1301,7 +1301,7 @@
       <p class="ct-tk-msg" dir="auto">${esc(wrote)}</p>
       ${answered
         ? `<div class="ct-tk-ans"><header><span class="ct-tk-team">${ic('check')}צוות האתר</span><small><time datetime="${esc(item.replied_at)}">${esc(ago(item.replied_at))}</time></small></header><p dir="auto">${esc(item.reply_body)}</p></div>`
-        : '<p class="ct-tk-wait"><i aria-hidden="true"></i>ממתין למענה מצוות האתר — כשנענה תקבלו עדכון כאן ובפעמון.</p>'}
+        : '<p class="ct-tk-wait"><i aria-hidden="true"></i>ממתין למענה מצוות האתר. כשנענה תקבלו עדכון כאן ובפעמון.</p>'}
     </article>`;
   }
 
@@ -1344,7 +1344,7 @@
         <div class="ct-panel" data-cpanel="updates" role="tabpanel" hidden>
           <div class="inb-bar" data-upd-bar hidden>
             <div class="inb-chips" data-upd-chips role="group" aria-label="סינון עדכונים" hidden></div>
-            <button type="button" class="inb-clear" data-clear-view="updates" title="מסיר את הרשימה מהתצוגה כאן בלבד — התכנים נשמרים באתר" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
+            <button type="button" class="inb-clear" data-clear-view="updates" title="מסיר את הרשימה מהתצוגה כאן בלבד. התכנים נשמרים באתר" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
           </div>
           <div class="inb-body" data-upd-body aria-live="polite"><p class="inb-none" role="status">טוען…</p></div>
         </div>
@@ -1352,7 +1352,7 @@
         <div class="ct-panel" data-cpanel="comments" role="tabpanel" hidden>
           <div class="inb-bar" data-cmt-bar hidden>
             <div class="inb-chips" data-cmt-chips role="group" aria-label="סינון תגובות" hidden></div>
-            <button type="button" class="inb-clear" data-clear-view="comments" title="מסיר את ההיסטוריה מהתצוגה כאן בלבד — התגובות נשארות בשיעורים" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
+            <button type="button" class="inb-clear" data-clear-view="comments" title="מסיר את ההיסטוריה מהתצוגה כאן בלבד. התגובות נשארות בשיעורים" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
           </div>
           <div class="inb-body" data-cmt-body aria-live="polite"><p class="inb-none" role="status">טוען…</p></div>
         </div>
@@ -1365,7 +1365,7 @@
               <button type="button" data-tflt="open" aria-pressed="false">בטיפול</button>
             </div>
             <div class="ct-tbar-acts">
-              <button type="button" class="inb-clear" data-clear-view="tickets" title="מסיר את ההיסטוריה מהתצוגה כאן בלבד — הפניות שמורות אצל הצוות" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
+              <button type="button" class="inb-clear" data-clear-view="tickets" title="מסיר את ההיסטוריה מהתצוגה כאן בלבד. הפניות שמורות אצל הצוות" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
               <button type="button" class="yt-btn is-main ct-new-btn" data-go-new>${ic('plus')}<span>פנייה חדשה</span></button>
             </div>
           </div>
@@ -1506,7 +1506,7 @@
         updBody.innerHTML = `<div class="ct-empty">
           <span class="ct-empty-ic" aria-hidden="true">${ic('bell')}</span>
           <h3>עוד אין כאן עדכונים</h3>
-          <p>כשיענו לתגובה שלך, כשתגובה שלך תאושר או כשנענה לפנייה — זה יופיע כאן.</p>
+          <p>כשיענו לתגובה שלך, כשתגובה שלך תאושר או כשנענה לפנייה, זה יופיע כאן.</p>
         </div>`;
         return;
       }

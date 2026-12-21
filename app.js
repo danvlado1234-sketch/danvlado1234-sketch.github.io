@@ -74,14 +74,14 @@
   // השם בספריא (Mishnah_<מסכת>; אבות — Pirkei_Avot)
   const SEFARIA = { 'ברכות':'Mishnah_Berakhot','פאה':'Mishnah_Peah','דמאי':'Mishnah_Demai','כלאים':'Mishnah_Kilayim','שביעית':'Mishnah_Sheviit','תרומות':'Mishnah_Terumot','מעשרות':'Mishnah_Maasrot','מעשר שני':'Mishnah_Maaser_Sheni','חלה':'Mishnah_Challah','ערלה':'Mishnah_Orlah','ביכורים':'Mishnah_Bikkurim','שבת':'Mishnah_Shabbat','עירובין':'Mishnah_Eruvin','פסחים':'Mishnah_Pesachim','שקלים':'Mishnah_Shekalim','יומא':'Mishnah_Yoma','סוכה':'Mishnah_Sukkah','ביצה':'Mishnah_Beitzah','ראש השנה':'Mishnah_Rosh_Hashanah','תענית':'Mishnah_Taanit','מגילה':'Mishnah_Megillah','מועד קטן':'Mishnah_Moed_Katan','חגיגה':'Mishnah_Chagigah','יבמות':'Mishnah_Yevamot','כתובות':'Mishnah_Ketubot','נדרים':'Mishnah_Nedarim','נזיר':'Mishnah_Nazir','סוטה':'Mishnah_Sotah','גיטין':'Mishnah_Gittin','קידושין':'Mishnah_Kiddushin','בבא קמא':'Mishnah_Bava_Kamma','בבא מציעא':'Mishnah_Bava_Metzia','בבא בתרא':'Mishnah_Bava_Batra','סנהדרין':'Mishnah_Sanhedrin','מכות':'Mishnah_Makkot','שבועות':'Mishnah_Shevuot','עדיות':'Mishnah_Eduyot','עבודה זרה':'Mishnah_Avodah_Zarah','אבות':'Pirkei_Avot','הוריות':'Mishnah_Horayot','זבחים':'Mishnah_Zevachim','מנחות':'Mishnah_Menachot','חולין':'Mishnah_Chullin','בכורות':'Mishnah_Bekhorot','ערכין':'Mishnah_Arakhin','תמורה':'Mishnah_Temurah','כריתות':'Mishnah_Keritot','מעילה':'Mishnah_Meilah','תמיד':'Mishnah_Tamid','מידות':'Mishnah_Middot','קינים':'Mishnah_Kinnim','כלים':'Mishnah_Kelim','אהלות':'Mishnah_Oholot','נגעים':'Mishnah_Negaim','פרה':'Mishnah_Parah','טהרות':'Mishnah_Tahorot','מקוואות':'Mishnah_Mikvaot','נדה':'Mishnah_Niddah','מכשירין':'Mishnah_Makhshirin','זבים':'Mishnah_Zavim','טבול יום':'Mishnah_Tevul_Yom','ידים':'Mishnah_Yadayim','עוקצין':'Mishnah_Oktzin' };
   const ABOUT = {
-    'ברכות': 'קריאת שמע, תפילה וברכות — מה אומרים, מתי, ועל מה.',
-    'פאה': 'מתנות עניים: פאה, לקט, שכחה ופרט — החלק של העני בשדה.',
+    'ברכות': 'מה אומרים בקריאת שמע ובתפילה, ואיזו ברכה מברכים בכל מצב?',
+    'פאה': 'חלקם של העניים ביבול השדה והכרם, מפאה ולקט ועד שכחה ופרט.',
     'דמאי': 'פירות שקונים מעם הארץ, ואין ידוע אם הופרשו מהם תרומות ומעשרות.',
-    'כלאים': 'איסור הרכבת מינים — בזרעים, בכרם, בבהמה ובבגד.',
+    'כלאים': 'דיני כלאיים בזרעים, בכרם, בבהמה ובבגד.',
     'שביעית': 'שנת השמיטה: עבודת הארץ, קדושת הפירות ושמיטת כספים.',
-    'זבחים': 'סדר עבודת הקרבנות — שחיטה, קבלה, הולכה וזריקה, ומה פוסל אותן.',
-    'בכורות': 'בכור אדם ובכור בהמה — קדושתם, פדיונם ומומיהם.',
-    'ערכין': 'הנודר "ערכי עליי" — כמה נותן להקדש, לפי גיל ומין, ולא לפי שווי.',
+    'זבחים': 'סדר עבודת הקרבנות ומה שפוסל את השחיטה, הקבלה, ההולכה והזריקה.',
+    'בכורות': 'קדושת הבכור באדם ובבהמה, דיני הפדיון והמומים.',
+    'ערכין': 'כמה נותן להקדש מי שנודר ״ערכי עליי״?',
   };
   const sederOf = {};
   for (const [s, ms] of SEDARIM) for (const m of ms) sederOf[m] = s;
@@ -128,18 +128,18 @@
 
   const seriesName = it => it.kind === 'm' ? it.masechet : it.moed ? (MOED_NAME[it.title] || it.title) : `פרשת ${it.title}`;
   const epName = it => {
-    if (it.kind === 'm') return `פרק ${heb(it.perek)} · משנה ${it.nums.map(heb).join('–')}`;
+    if (it.kind === 'm') return `פרק ${heb(it.perek)} · משנה ${it.nums.map(heb).join(' עד ')}`;
     if (it.iyun) return it.iyun;
     return [it.year, it.tag].filter(Boolean).join(' · ');
   };
-  const fullName = it => it.kind === 'm' ? `${it.masechet} ${heb(it.perek)}, ${it.nums.map(heb).join('–')}` : (it.iyun ? `${seriesName(it)}: ${it.iyun}` : `${seriesName(it)} ${epName(it)}`);
+  const fullName = it => it.kind === 'm' ? `${it.masechet} ${heb(it.perek)}, ${it.nums.map(heb).join(' עד ')}` : (it.iyun ? `${seriesName(it)}: ${it.iyun}` : `${seriesName(it)} ${epName(it)}`);
   const seriesHref = it => it.kind === 'm' ? `#/m/${encodeURIComponent(it.masechet)}/${it.perek}` : it.iyun ? '#/iyun' : `#/p/${encodeURIComponent(it.title)}`;
 
   // ---------- תאריכים ----------
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = d => d ? Math.round((today - new Date(d + 'T00:00:00')) / 864e5) : 9999;
   const MONTHS = ['בינואר','בפברואר','במרץ','באפריל','במאי','ביוני','ביולי','באוגוסט','בספטמבר','באוקטובר','בנובמבר','בדצמבר'];
-  const rel = d => { const n = days(d); if (!d) return ''; if (n <= 0) return 'עלה היום'; if (n === 1) return 'עלה אתמול'; if (n < 7) return `עלה לפני ${n} ימים`; const x = new Date(d + 'T00:00:00'); return `עלה ב-${x.getDate()} ${MONTHS[x.getMonth()]}`; };
+  const rel = d => { const n = days(d); if (!d) return ''; if (n <= 0) return 'עלה היום'; if (n === 1) return 'עלה אתמול'; if (n < 7) return `עלה לפני ${n} ימים`; const x = new Date(d + 'T00:00:00'); return `עלה בתאריך ${x.getDate()} ${MONTHS[x.getMonth()]}`; };
   const maxDate = items.reduce((m, i) => (i.date || '') > m ? i.date : m, '');
   const isNew = it => it.date && days(it.date) <= 7;
 
@@ -251,7 +251,7 @@
   }).join('')}${tile('#/moadim', 'מועדים', `${pItems.filter(i => i.moed && !i.iyun).length} שיעורים`, 'oklch(0.48 0.1 75)', ART['חנוכה'] || FALLBACK)}${tile('#/iyun', 'עיון · סוגיות', `${iyunMoadim().flatMap(iyItems).length} שיעורים`, 'oklch(0.42 0.07 170)', ART['סוכות'] || FALLBACK)}</div>`;
   const ghostSq = (name, title) => {
     const isWeek = name === weekParasha.name;
-    return `<div class="sq-wrap"><a class="sq ${isWeek ? 'is-soon' : 'is-empty'}" href="#/p/${encodeURIComponent(name)}" aria-label="${esc(title)} — ${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}"><div class="pic"><img loading="lazy" src="${IMG(ART[name] || FALLBACK, 400, 400)}" alt="">${isWeek ? `<span class="badge">השבוע</span><span class="sc-soon">יעלה בקרוב</span>` : ''}<span class="pic-title">${esc(name)}</span></div><div class="cap"><b>${esc(title)}</b><span>${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}</span></div></a></div>`;
+    return `<div class="sq-wrap"><a class="sq ${isWeek ? 'is-soon' : 'is-empty'}" href="#/p/${encodeURIComponent(name)}" aria-label="${esc(title)}. ${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}"><div class="pic"><img loading="lazy" src="${IMG(ART[name] || FALLBACK, 400, 400)}" alt="">${isWeek ? `<span class="badge">השבוע</span><span class="sc-soon">יעלה בקרוב</span>` : ''}<span class="pic-title">${esc(name)}</span></div><div class="cap"><b>${esc(title)}</b><span>${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}</span></div></a></div>`;
   };
 
   // ---------- תצוגות ----------
@@ -300,7 +300,7 @@
     const wl = weekLessons(), multi = wl.length > 1;
     const weekYear = hebYearOf(weekParasha.date);
     const isOldWeek = !!(g && weekYear && g.items[0].year !== weekYear);
-    const yrTag = isOldWeek ? `מ-${esc(g.items[0].year)} · ` : '';
+    const yrTag = isOldWeek ? `${esc(g.items[0].year)} · ` : '';
     const pSub = g ? `${multi ? (wl.length === 2 ? 'שני שיעורים' : `${wl.length} שיעורים`) + ' · ' : ''}${yrTag}שבת ${esc(hebDate(weekParasha.date))}` : 'השיעור יעלה לקראת שבת';
     // כשיש שני שיעורים לפרשת השבוע — הכרטיס שומר על סמל ההפעלה למעלה ומציג "השבוע · 2 שיעורים", ולחיצה פותחת את דף השיעורים שעלו השבוע
     const pBadge = multi ? `השבוע · ${wl.length} שיעורים` : 'השבוע';
@@ -371,12 +371,12 @@
       return h;
     }
     if (f === 'h') {
-      let h = head('מועדים', 'מועדי השנה לפי הסדר — הקרוב ראשון');
+      let h = head('מועדים', 'מועדי השנה לפי הסדר');
       h += cont(i => i.moed && !i.iyun);
       h += `<div class="grid sq-grid" style="margin-top:8px">${[...MOED_NEXT, ...ALL_MOADIM.filter(m => !MOED_NEXT.includes(m))].map(t => groups[t] ? squareCard(groups[t]) : ghostSq(t, MOED_NAME[t] || t)).join('')}</div>`;
       return h;
     }
-    let h = head('עיון', 'שיעורי העיון לפי מועדי השנה — הקרוב ראשון');
+    let h = head('עיון', 'שיעורי העיון לפי מועדי השנה');
     h += cont(i => i.iyun);
     return h + `<div style="margin-top:8px">${iyunGrid()}</div>`;
   }
@@ -404,8 +404,8 @@
       const gs = PARASHA_ORDER.filter(t => groups[t] && groups[t].book === b).map(t => groups[t]);
       html += row(`חומש ${b}`, gs.map(squareCard));
     }
-    if (want('p')) html += row('מועדי השנה — הקרוב ראשון', moadim.map(squareCard));
-    if (want('p') || want('i')) html += row('עיון — הקרוב ראשון', iyunMoadim().flatMap(iyItems).map(iyunCard), ['כל המועדים', '#/iyun']);
+    if (want('p')) html += row('מועדי השנה', moadim.map(squareCard));
+    if (want('p') || want('i')) html += row('עיון', iyunMoadim().flatMap(iyItems).map(iyunCard), ['כל המועדים', '#/iyun']);
     if (filter === 'm') for (const [s, ms] of SEDARIM) { const r = ms.filter(m => masechet[m]); if (r.length) html += row(`סדר ${s}`, ms.map(posterCard)); }
     if (want('m')) html += `<section class="row"><div class="row-head"><h2>ששת סדרי משנה</h2></div>${tiles()}</section>`;
     return html;
@@ -482,7 +482,7 @@
     const total = PEREK_COUNTS[name] || 0;
     const art = mArt(name) || SEDER_ART[seder];
     if (!s) return `<section class="hero"><img src="${IMG(art, 1800)}" alt="" style="filter:grayscale(1) brightness(.5)">
-      <div><a class="kick-link" href="#/seder/${encodeURIComponent(seder)}">${icon('prev')}סדר ${esc(seder)}</a><h1>מסכת ${esc(name)}</h1><p>עוד לא הוקלטו שיעורים במסכת הזו. כשתעלה המשנה הראשונה — היא תופיע כאן, ובשורת "חדש השבוע".</p>
+      <div><a class="kick-link" href="#/seder/${encodeURIComponent(seder)}">${icon('prev')}סדר ${esc(seder)}</a><h1>מסכת ${esc(name)}</h1><p>עוד לא הוקלטו שיעורים במסכת הזו. כשתעלה המשנה הראשונה, היא תופיע כאן, ובשורת "חדש השבוע".</p>
       <div class="acts"><a class="btn btn-ghost" href="#/seder/${encodeURIComponent(seder)}">לכל מסכתות סדר ${seder}</a></div></div></section>`;
     if (perekArg && !(+perekArg >= 1 && +perekArg <= total)) return notFound(); // פרק שאין במסכת (כתובת שגויה)
     const lastP = Object.keys(prog).map(id => byId[id]).filter(i => i && i.kind === 'm' && i.masechet === name).sort((a, b) => (prog[b.id][2] || 0) - (prog[a.id][2] || 0))[0];
@@ -501,10 +501,10 @@
         <div class="ep-head"><h2>פרק ${heb(perek)}</h2><span>${eps.length} שיעורים הוקלטו</span></div>
         <div id="eps">${eps.map((it, k) => `
           <div class="ep${nowId === it.id ? ' is-now' : ''}" data-play="${esc(it.id)}" data-queue="${esc(name)}" role="button" tabindex="0" aria-label="נגן ${esc(fullName(it))}">
-            <span class="ep-n">${it.nums.map(heb).join('–')}</span>
+            <span class="ep-n">${it.nums.map(heb).join(' עד ')}</span>
             <div class="pic"><img loading="lazy" src="${IMG(art, 400, 225)}" alt="" style="object-position:${(k * 37) % 100}% ${(k * 23 + 30) % 100}%">
               <span class="over"><span>${icon('play')}</span></span>${fracOf(it.id) > 0.02 ? `<span class="prog"><i style="width:${Math.round(fracOf(it.id) * 100)}%"></i></span>` : ''}</div>
-            <div class="ep-body"><b>משנה ${it.nums.map(heb).join('–')}<span>${rel(it.date)}</span></b><p class="wait" data-n="${it.nums.join(',')}">טוען את לשון המשנה…</p></div>
+            <div class="ep-body"><b>משנה ${it.nums.map(heb).join(' עד ')}<span>${rel(it.date)}</span></b><p class="wait" data-n="${it.nums.join(',')}">טוען את לשון המשנה…</p></div>
             ${moreBtn(it)}
           </div>`).join('') || '<p class="note">הפרק הזה עוד לא הוקלט.</p>'}</div>
       </div>`;
@@ -514,7 +514,7 @@
       $$('p[data-n]', box).forEach(p => {
         const ns = p.dataset.n.split(',').map(Number);
         const line = t && ns.map(n => t[n - 1]).filter(Boolean).join(' ');
-        p.textContent = line || 'הטקסט לא נטען — אפשר לפתוח בספריא';
+        p.textContent = line || 'הטקסט לא נטען. אפשר לפתוח בספריא';
         if (line) p.classList.remove('wait');
       });
     }); });
@@ -568,7 +568,7 @@
     return `<section class="hero"><img src="${HERO(art)}" alt="">
       <div><a class="kick-link" href="${parentHref}">${icon('prev')}${esc(parentLbl)}</a><h1>${esc(name)}</h1>
         <div class="bb-meta"><span>${g.items.length === 1 ? 'שיעור אחד' : `${g.items.length} שיעורים`}</span>${g.items.some(i => i.pdf) ? '<span>עם סיכום כתוב</span>' : ''}</div>
-        <p>${iy ? `שיעורי העיון של הרב ל${esc(name)} — סוגיות ההלכה של החג, מהחדש לישן.` : g.moed ? `שיעורי הרב ל${esc(name)} — הוורט לחג, מהחדש לישן. שיעורי העיון — במדור העיון.` : weekOnly ? `השיעורים שעלו על ${esc(name)} (${esc(g.items[0].year)}).` : `השיעורים על ${esc(name)} מכל השנים, מהחדש לישן.`}</p>
+        <p>${iy ? `שיעורי העיון של הרב ל${esc(name)}, סוגיות ההלכה של החג, מהחדש לישן.` : g.moed ? `שיעורי הרב ל${esc(name)}, הוורט לחג, מהחדש לישן. את שיעורי העיון תמצאו במדור העיון.` : weekOnly ? `השיעורים שעלו על ${esc(name)} (${esc(g.items[0].year)}).` : `השיעורים על ${esc(name)} מכל השנים, מהחדש לישן.`}</p>
         <div class="acts"><button class="fab" data-play="${esc(g.items[0].id)}" aria-label="נגן">${icon('play')}</button><span class="kick">${esc(epName(g.items[0]) || g.items[0].year)}</span>${hasOlder ? `<a class="btn btn-ghost" href="#/p/${encodeURIComponent(title)}">לכל השנים (${g0.items.length})</a>` : ''}</div></div></section>
       <div class="series"><div class="ep-head"><h2>השיעורים</h2><span>${g.items.length}</span></div>
       ${g.items.map((it, k) => `<div class="ep${nowId === it.id ? ' is-now' : ''}" data-play="${esc(it.id)}" role="button" tabindex="0" aria-label="נגן ${esc(fullName(it))}">
@@ -581,14 +581,14 @@
   function sederPage(s) {
     const e = SEDARIM.find(x => x[0] === s); if (!e) return notFound();
     const n = e[1].reduce((a, m) => a + (masechet[m]?.items.length || 0), 0);
-    return `<a class="up-link" href="#/mishna">${icon('prev')}משנה</a><h1 class="page-title">סדר ${s}</h1><p class="note">${e[1].length} מסכתות · ${n ? `${n} שיעורים` : 'טרם הוקלט'}. כל המסכתות מופיעות — גם מה שעוד לא הוקלט.</p><br><div class="grid">${e[1].map(posterCard).join('')}</div>`;
+    return `<a class="up-link" href="#/mishna">${icon('prev')}משנה</a><h1 class="page-title">סדר ${s}</h1><p class="note">${e[1].length} מסכתות · ${n ? `${n} שיעורים` : 'טרם הוקלט'}. כל המסכתות מופיעות, גם מה שעוד לא הוקלט.</p><br><div class="grid">${e[1].map(posterCard).join('')}</div>`;
   }
 
   function searchPage(q = '') {
     const toQ = building && building.target === 'queue';
     return `<h1 class="page-title">${building ? (toQ ? 'הוספה לתור' : 'הוספת שיעורים לרשימה') : 'חיפוש'}</h1>
-      ${building ? `<p class="note" style="margin-top:-8px">לחצו ＋ ליד כל שיעור${toQ ? ' — הוא ייכנס לתור מיד אחרי מה שמתנגן.' : isMob() ? '.' : ' — הרשימה נבנית בצד.'}</p><br>` : ''}
-      <div class="searchbox">${icon('search')}<input id="q" type="search" dir="rtl" placeholder="${isMob() ? 'מסכת, פרשה, מועד או נושא' : 'מסכת, פרשה, מועד או נושא — למשל: ערכין ד ג'}" value="${esc(q)}" autocomplete="off"></div>
+      ${building ? `<p class="note" style="margin-top:-8px">לחצו ＋ ליד כל שיעור${toQ ? '. הוא ייכנס לתור מיד אחרי מה שמתנגן.' : isMob() ? '.' : '. הרשימה נבנית בצד.'}</p><br>` : ''}
+      <div class="searchbox">${icon('search')}<input id="q" type="search" dir="rtl" placeholder="${isMob() ? 'מסכת, פרשה, מועד או נושא' : 'מסכת, פרשה, מועד או נושא, למשל ערכין ד ג'}" value="${esc(q)}" autocomplete="off"></div>
       <div id="res"></div>`;
   }
   // חיפוש במצב בניית רשימה: מחזיר שיעורים בודדים עם ＋
@@ -596,7 +596,7 @@
     if (!q) {
       const fresh = items.filter(i => i.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
       return `<section class="row" style="margin-top:0"><div class="row-head"><h2>עלו לאחרונה</h2></div><div class="results">${fresh.map(lessonRow).join('')}</div></section>
-        <section class="row"><div class="row-head"><h2>או לפי סדרה — בכל עמוד יש ＋ ליד כל שיעור</h2></div>
+        <section class="row"><div class="row-head"><h2>לפי סדרה</h2></div>
         <div class="results">${Object.values(masechet).map(s => `<a class="res" href="#/m/${encodeURIComponent(s.name)}"><img src="${IMG(mArt(s.name), 120, 120)}" alt=""><div><b>מסכת ${esc(s.name)}</b><span>${s.items.length} שיעורים</span></div></a>`).join('')}
         ${Object.values(groups).map(g => `<a class="res" href="#/p/${encodeURIComponent(g.title)}"><img src="${IMG(ART[g.title] || FALLBACK, 120, 120)}" alt=""><div><b>${esc(g.moed ? (MOED_NAME[g.title] || g.title) : 'פרשת ' + g.title)}</b><span>${g.items.length} שיעורים</span></div></a>`).join('')}</div></section>`;
     }
@@ -638,8 +638,8 @@
       <div class="cap"><b>${esc(l.name)}</b><span>${l.ids.length} שיעורים</span></div></a></div>`; };
     return `<h1 class="page-title">הספרייה שלי</h1>
       <div style="padding:0 var(--gutter)"><button class="btn-new" data-newlist style="width:auto;padding:0 22px">${icon('plus')}רשימה חדשה</button></div>
-      ${lists.length ? row('הרשימות שלי', lists.map(lc)) : '<p class="note" style="margin-top:14px">כאן יופיעו הרשימות שלך — "רשימה חדשה", מחפשים שיעורים ולוחצים ＋.</p>'}
-      ${cont.length ? row('המשך האזנה', cont.map(i => wideCard(i, { showProg: true }))) : '<p class="note">כאן יופיעו השיעורים שהתחלתם לשמוע — ממשיכים בדיוק מאיפה שעצרתם, גם אחרי סגירת הדפדפן.</p>'}
+      ${lists.length ? row('הרשימות שלי', lists.map(lc)) : '<p class="note" style="margin-top:14px">כאן יופיעו הרשימות שלך. לוחצים על ״רשימה חדשה״, מחפשים שיעורים ולוחצים ＋.</p>'}
+      ${cont.length ? row('המשך האזנה', cont.map(i => wideCard(i, { showProg: true }))) : '<p class="note">כאן יופיעו השיעורים שהתחלתם לשמוע. ממשיכים בדיוק מאיפה שעצרתם, גם אחרי סגירת הדפדפן.</p>'}
       ${row('המסכתות שלי', [...new Set(cont.filter(i => i.kind === 'm').map(i => i.masechet))].map(posterCard))}`;
   }
   function listPage(at) {
@@ -660,7 +660,7 @@
           <div class="ep-body"><b>${esc(it.kind === 'm' ? fullName(it) : (it.iyun || seriesName(it)))}<span>${it.date ? rel(it.date) : esc(it.year)}</span></b>
             <p class="wait">${esc(it.kind === 'm' ? `מסכת ${it.masechet} · סדר ${it.seder}` : `${seriesName(it)} · ${it.year}`)}</p></div>
           <button class="more" data-lrm="${esc(it.id)}" aria-label="הסרה מהרשימה: ${esc(fullName(it))}" title="הסרה מהרשימה">${icon('x')}</button></div>`).join('')
-        || '<p class="note">הרשימה ריקה — "הוספת שיעורים", מחפשים ולוחצים ＋.</p>'}</div>`;
+        || '<p class="note">הרשימה ריקה. לוחצים על ״הוספת שיעורים״, מחפשים ולוחצים ＋.</p>'}</div>`;
   }
   const notFound = () => `<h1 class="page-title">לא נמצא</h1><p class="note"><a href="#/" style="text-decoration:underline">חזרה לדף הבית</a></p>`;
 
@@ -828,7 +828,7 @@
     else if (a === 'contact') html = '<div id="contactPage"></div>';
     else if (a === 'inbox') html = '<div id="inboxPage"></div>';
     else if (a === 'seder') html = sederPage(b);
-    else if (a === 'book' && has(CHUMASH, b)) html = `<a class="up-link" href="#/parasha">${icon('prev')}פרשת השבוע</a><h1 class="page-title">חומש ${esc(b)}</h1><p class="note">${CHUMASH[b].length} פרשות · כל הפרשות מופיעות — גם מה שעוד לא הוקלט.</p><br>
+    else if (a === 'book' && has(CHUMASH, b)) html = `<a class="up-link" href="#/parasha">${icon('prev')}פרשת השבוע</a><h1 class="page-title">חומש ${esc(b)}</h1><p class="note">${CHUMASH[b].length} פרשות · כל הפרשות מופיעות, גם מה שעוד לא הוקלט.</p><br>
       <div class="grid sq-grid">${CHUMASH[b].map(t => groups[t] ? squareCard(groups[t]) : ghostSq(t, `פרשת ${t}`)).join('')}</div>`;
     else if (a === 'iyun' && b) html = groupPage(b, true);
     else if (a === 'search') { html = searchPage(); nav = 'search'; }
@@ -1005,7 +1005,7 @@
     const small = it.kind === 'm' ? `פרק ${heb(it.perek)}` : it.iyun ? `עיון · ${it.year}` : it.year;
     return `<img src="${IMG(artOf(it), w, w)}" alt=""><span class="cv-mark">שיעורי הרב</span><span class="cv-t">${esc(big)}</span><span class="cv-s">${esc(small)}</span>`;
   }
-  const npTitle = it => it.kind === 'm' ? `משנה ${it.nums.map(heb).join('–')}` : (it.iyun || seriesName(it));
+  const npTitle = it => it.kind === 'm' ? `משנה ${it.nums.map(heb).join(' עד ')}` : (it.iyun || seriesName(it));
   const npSub = it => it.kind === 'm' ? `${it.masechet} · פרק ${heb(it.perek)}` : it.iyun ? `עיון · ${seriesName(it)} · ${it.year}` : `${it.moed ? 'ווארט לחג' : 'ווארט על הפרשה'} · ${it.year}${it.tag ? ' · ' + it.tag : ''}`;
   // open: לחיצה על שיעור פותחת ישר את הנגן המלא, כמו יוטיוב מיוזיק (דניאל, 30.10).
   // בלי open (תור, בניית רשימה) — רק הסרגל הקטן.
@@ -1146,7 +1146,7 @@
         ${userQ.length ? `<ol class="qlist" data-ql="user">${userQ.map(id => qRow(byId[id], 'user')).join('')}</ol>` : '<p class="qempty">התור ריק. מה שתוסיפו יתנגן לפני הניגון הרציף.</p>'}
         <button class="btn-new" data-addq>${icon('plus')}הוספה לתור</button></li>
       <li class="qsec"><div class="qsec-h"><h3>ניגון רציף</h3>${sw}</div>
-        <p class="qempty">${!contOn ? 'כבוי — אחרי התור שלך הנגינה תיעצר.' : ctxM ? `ממשיך במסכת ${esc(ctxM)} לפי הסדר, ועוצר בסוף המסכת.` : 'פועל במשניות: אחרי כל משנה — הבאה בתור לפי הסדר.'}</p>
+        <p class="qempty">${!contOn ? 'כבוי. אחרי התור שלך הנגינה תיעצר.' : ctxM ? `ממשיך במסכת ${esc(ctxM)} לפי הסדר, ועוצר בסוף המסכת.` : 'פועל במשניות: אחרי כל משנה תתנגן המשנה הבאה בתור לפי הסדר.'}</p>
         ${contOn && contQ.length ? `<ol class="qlist" data-ql="cont">${contQ.slice(0, CONT_SHOW).map(id => qRow(byId[id], 'cont')).join('')}</ol>${contQ.length > CONT_SHOW ? `<p class="qempty">ועוד ${contQ.length - CONT_SHOW} שיעורים עד סוף המסכת</p>` : ''}` : ''}</li>`;
   }
   function upNext(n) { return [...userQ, ...(contOn ? contQ : [])].slice(0, n); }
@@ -1307,12 +1307,12 @@
       <button class="lnk show-mob" data-bopen>לתור</button><button class="btn-save" data-bsave>סיום</button></div>`;
     return `<div class="buildbar"><span><b>${esc(building.name || 'רשימה חדשה')}</b>${n && isMob() ? '' : ` · ${n ? `${n} שיעורים` : 'עוד ריקה'}`}</span>
       ${n ? `<button class="lnk show-mob" data-bopen>הרשימה (${n})</button>` : ''}<button class="btn-save" data-bsave ${n ? '' : 'disabled'}>${isMob() ? 'שמירה' : 'סיום ושמירה'}</button>
-      <button class="ib bx" data-bcancel aria-label="ביטול — יציאה בלי לשמור" title="ביטול">${icon('x')}</button></div>`;
+      <button class="ib bx" data-bcancel aria-label="יציאה בלי לשמור" title="ביטול">${icon('x')}</button></div>`;
   }
   function buildPanel() {
     const its = building.ids.map(id => byId[id]).filter(Boolean);
     $('#dockB').innerHTML = `<input class="bname" id="bName" dir="auto" value="${esc(building.name)}" placeholder="שם הרשימה, למשל: לנסיעה" aria-label="שם הרשימה">
-      <p class="bhint">${its.length ? `${its.length} שיעורים` : `חפשו שיעורים${isMob() ? '' : ' מימין'} ולחצו ＋ — הם יופיעו כאן.`}</p>
+      <p class="bhint">${its.length ? `${its.length} שיעורים` : `חפשו שיעורים${isMob() ? '' : ' מימין'} ולחצו ＋. הם יופיעו כאן.`}</p>
       <div class="blist">${its.map(x => qRow(x, 'build')).join('')}</div>
       <div class="bact"><button class="btn-save" data-bsave ${its.length ? '' : 'disabled'}>שמירת הרשימה</button><button class="lnk" data-bcancel>ביטול</button></div>`;
     const bar = $('.buildbar'); if (bar) bar.outerHTML = buildBar();
@@ -1408,7 +1408,7 @@
   audio.addEventListener('error', () => {
     if (audio.error && audio.error.code === 1) return; // MEDIA_ERR_ABORTED במעבר מהיר בין שיעורים
     setLoading(false); setPlayIcons();
-    if (nowId && audio.getAttribute('src')) toast('השמע לא נטען כרגע — בדקו את החיבור לרשת ונסו שוב');
+    if (nowId && audio.getAttribute('src')) toast('השמע לא נטען כרגע. בדקו את החיבור לרשת ונסו שוב');
   });
   audio.addEventListener('loadedmetadata', () => {
     audioLoadedId = nowId;
@@ -1638,7 +1638,7 @@
       a.href = URL.createObjectURL(blob); a.download = `${fullName(it).replace(/[\\/:*?"<>|]/g, '')}.${(it.id.match(/\.(m4a|mp3)$/i) || [, 'm4a'])[1].toLowerCase()}`;
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       toast('השיעור נשמר בהורדות');
-    } catch { window.open(it.url, '_blank', 'noopener'); toast('הקובץ נפתח בלשונית חדשה — שם אפשר לשמור'); }
+    } catch { window.open(it.url, '_blank', 'noopener'); toast('הקובץ נפתח בלשונית חדשה. שם אפשר לשמור'); }
   }
   $('#npDownload').addEventListener('click', e => download(e.currentTarget));
   $('#dock [data-act=download]').addEventListener('click', e => download(e.currentTarget));
@@ -1804,8 +1804,8 @@
     const box = $('#npText'), dbox = $('#dockText');
     if (it.kind === 'p') {
       box.innerHTML = `<span class="ln-n">${esc(npSub(it))}</span><p class="ln">${esc(it.iyun ? it.iyun : seriesName(it))}</p>
-        ${it.pdf ? `<p class="src">לשיעור יש סיכום כתוב — עיקרי הדברים, לקריאה ולהדפסה.</p><a class="pdf" href="${esc(it.pdf)}" target="_blank" rel="noopener">${icon('file')}פתיחת הסיכום</a>` : '<p class="src">לשיעור הזה אין סיכום כתוב.</p>'}`;
-      dbox.innerHTML = `${esc(it.iyun ? it.iyun : seriesName(it))}<br><span class="src">${it.pdf ? 'יש סיכום כתוב לשיעור — בכפתור "סיכום" למעלה' : 'לשיעור הזה אין סיכום כתוב'}</span>`;
+        ${it.pdf ? `<p class="src">לשיעור יש סיכום כתוב. עיקרי הדברים, לקריאה ולהדפסה.</p><a class="pdf" href="${esc(it.pdf)}" target="_blank" rel="noopener">${icon('file')}פתיחת הסיכום</a>` : '<p class="src">לשיעור הזה אין סיכום כתוב.</p>'}`;
+      dbox.innerHTML = `${esc(it.iyun ? it.iyun : seriesName(it))}<br><span class="src">${it.pdf ? 'יש סיכום כתוב לשיעור. בכפתור "סיכום" למעלה' : 'לשיעור הזה אין סיכום כתוב'}</span>`;
       return;
     }
     box.innerHTML = dbox.innerHTML = '<p class="src">טוען את לשון המשנה…</p>';
@@ -1949,7 +1949,7 @@
     const guided = isIOS || isAndroid;
     const show = () => { btn.hidden = standalone || (!evt && !guided) || (!evt && guided && store.get(KEY, false) && !window.WANT_INSTALL); };
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); evt = e; show(); });
-    window.addEventListener('appinstalled', () => { evt = null; btn.hidden = true; toast('האפליקציה הותקנה — "שיעורי הרב" במסך הבית'); });
+    window.addEventListener('appinstalled', () => { evt = null; btn.hidden = true; toast('האפליקציה הותקנה. "שיעורי הרב" במסך הבית'); });
     const SVG = d => `<svg class="ios-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const I_SHARE = SVG('<path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/>');
     const I_MORE = SVG('<circle cx="12" cy="12" r="10"/><circle cx="7.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="16.5" cy="12" r="1.2" fill="currentColor" stroke="none"/>');
@@ -1972,26 +1972,26 @@
         } else if (andBrowser === 'inapp') {
           lead = 'האתר נפתח בתוך אפליקציה אחרת, ומשם אי אפשר להתקין. צריך לפתוח אותו ב<b>כרום</b> (Chrome):';
           steps = [`לוחצים על ${I_DOTS} בפינה למעלה ובוחרים ${nm('פתיחה בדפדפן', 'Open in browser')}`, `בכרום: ${I_DOTS} ← ${INSTALL}`];
-          note = 'אם אין אפשרות כזו — מעתיקים את הקישור בכפתור למטה ופותחים אותו בכרום.'; copy = true;
+          note = 'אם אין אפשרות כזו, מעתיקים את הקישור בכפתור למטה ופותחים אותו בכרום.'; copy = true;
         } else {
           steps = [`לוחצים על ${I_DOTS} (שלוש נקודות) בפינה למעלה`, `בוחרים ${INSTALL}`, `לוחצים ${nm('התקנה', 'Install')}`];
-          note = `אם בתפריט כתוב ${nm('פתיחה באפליקציה', 'Open in app')} — האפליקציה כבר מותקנת אצלכם.`;
+          note = `אם בתפריט כתוב ${nm('פתיחה באפליקציה', 'Open in app')}. האפליקציה כבר מותקנת אצלכם.`;
         }
       } else if (iosBrowser === 'safari' && safariVer >= 26) {
         steps = [`לוחצים על ${I_MORE} (שלוש נקודות) ליד שורת הכתובת ${where}, ובוחרים ${SHARE} ${I_SHARE}`, `בוחרים ${ADD}`,
-          `מוודאים ש-${nm('פתיחה כאפליקציית רשת', 'Open as Web App')} דולק, ולוחצים ${ADDBTN}`];
-        note = 'אם כפתור השיתוף מופיע ישר בשורת הכתובת — אפשר ללחוץ עליו מיד.';
+          `מוודאים שהאפשרות ${nm('פתיחה כאפליקציית רשת', 'Open as Web App')} מופעלת, ולוחצים ${ADDBTN}`];
+        note = 'אם כפתור השיתוף מופיע ישר בשורת הכתובת. אפשר ללחוץ עליו מיד.';
       } else if (iosBrowser === 'safari') {
         steps = [`לוחצים על כפתור השיתוף ${I_SHARE} ${where}`, `בוחרים ${ADD}`, `לוחצים ${ADDBTN} בפינה למעלה`];
       } else if (iosBrowser === 'chrome') {
         steps = [`לוחצים על כפתור השיתוף ${I_SHARE} בשורת הכתובת (או בתפריט ⋯ ← ${SHARE})`, `בוחרים ${ADD}`, `לוחצים ${ADDBTN}`];
-        note = 'אם האפשרות לא מופיעה — פותחים את האתר בספארי ומתקינים משם.'; copy = true;
+        note = 'אם האפשרות לא מופיעה. פותחים את האתר בספארי ומתקינים משם.'; copy = true;
       } else {
         lead = iosBrowser === 'inapp'
           ? 'האתר נפתח בתוך אפליקציה אחרת (וואטסאפ, מייל וכדומה), ומשם אי אפשר להתקין. צריך לפתוח אותו ב<b>ספארי</b> (Safari):'
-          : 'מהדפדפן הזה ההתקנה לא תמיד אפשרית. הכי פשוט — לפתוח את האתר ב<b>ספארי</b> (Safari):';
+          : 'מהדפדפן הזה ההתקנה לא תמיד אפשרית. הכי פשוט לפתוח את האתר ב<b>ספארי</b> (Safari):';
         steps = ['מעתיקים את הקישור בכפתור למטה', 'פותחים את <b>ספארי</b>, מדביקים בשורת הכתובת ונכנסים', `שם: כפתור השיתוף ${I_SHARE} ← ${ADD}`];
-        if (iosBrowser === 'inapp') note = `לפעמים בתפריט של האפליקציה (⋯ או ↗) יש ${nm('פתיחה בספארי', 'Open in Safari')} — עוד יותר מהיר.`;
+        if (iosBrowser === 'inapp') note = `לפעמים בתפריט של האפליקציה (⋯ או ↗) יש ${nm('פתיחה בספארי', 'Open in Safari')} לחיסכון בזמן.`;
         copy = true;
       }
       const arrow = iosBrowser === 'safari' && safariVer < 26 && !isIPad;
@@ -2038,22 +2038,32 @@
     }
     const startIdx = forced === '2' ? 1 : 0;
     const count = masechet['ערכין']?.items.length || 49;
-    const photo = esc(HERO(MART['ערכין'] || ART['ערכין'] || FALLBACK, 900));
     return `<section class="camp" id="campBanner" aria-label="תשדירים" data-start="${startIdx}">
-      <article><img src="${photo}" alt="">
-        <div class="camp-copy"><span>סדר קדשים</span>
-          <h2>סיום מסכת ערכין</h2>
-          <p>${count} שיעורים על כל תשעת הפרקים עם פירוש ברטנורא.</p>
-          <a href="#/m/${encodeURIComponent('ערכין')}">לשיעורי ערכין <b aria-hidden="true">←</b></a>
-        </div>
+      <svg class="streams" aria-hidden="true" viewBox="0 0 1000 320" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="flowA" x2=".8" y2=".6"><stop stop-color="var(--glow)"/><stop offset=".52" stop-color="var(--sky)"/><stop offset="1" stop-color="var(--deep)"/></linearGradient>
+          <linearGradient id="flowB" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset="1" stop-color="var(--deep)"/></linearGradient>
+        </defs>
+        <g id="campaignWave">
+          <path fill="url(#flowB)" d="M-100 33Q85 45 128 174C169 300 71 315 382 370H-100Z"/>
+          <path fill="url(#flowA)" d="M-100 342C115 298 26 112 324 -34L196 -60C36 37 51 205 -100 188Z"/>
+          <path fill="url(#flowA)" d="M-100 83C110 68 22 325 413 371H242C72 362 7 190 -100 246Z"/>
+          <path fill="none" stroke="white" opacity=".6" d="M-60 60C132 62 53 297 390 349M-40 288C102 260 35 105 269 -19"/>
+          <path fill="none" stroke="var(--pop)" stroke-width="7" d="M-50 35C118 44 90 300 365 365"/>
+        </g>
+        <use href="#campaignWave" transform="rotate(180 500 160)"/>
+      </svg>
+      <article>
+        <div class="shout">הדרן עלך!</div>
+        <h2>מסכת <em>ערכין</em></h2>
+        <p><span>תשעה פרקים. ${count} שיעורים.</span><span>כל המסכת מחכה לכם באתר</span></p>
       </article>
-      <article><img src="img/rabbi-crop-900.webp" alt="">
-        <div class="camp-copy"><span>האזור האישי</span>
-          <h2>שאלה לרב?</h2>
-          <p>כותבים מתחת לשיעור ומקבלים את התשובה באזור האישי.</p>
-          <a href="#/inbox">לאזור האישי <b aria-hidden="true">←</b></a>
-        </div>
+      <article inert>
+        <div class="shout">ישר לרב</div>
+        <h2>יש לכם <em>שאלה?</em></h2>
+        <p><span>כותבים תגובה מתחת לשיעור</span><span>התשובה מחכה באזור האישי</span></p>
       </article>
+      <a class="camp-link" href="#/m/${encodeURIComponent('ערכין')}">לשיעורי ערכין</a>
       <button class="camp-x" aria-label="סגירת התשדיר">${icon('x')}</button>
       <div class="camp-nav">
         <button aria-label="סיום מסכת ערכין"></button><button aria-label="האזור האישי"></button>
@@ -2068,19 +2078,33 @@
     if (!el) return;
     const panels = [...el.querySelectorAll('article')];
     const tabs = [...el.querySelectorAll('.camp-nav button:not(.camp-toggle)')];
+    const link = $('.camp-link', el);
     const toggle = $('.camp-toggle', el);
-    let current = Number(el.dataset.start), visible = false, timer;
+    let current = Number(el.dataset.start), visible = false, timer, remaining = 10000, started = 0;
     let stopped = matchMedia('(prefers-reduced-motion: reduce)').matches;
     function sync() {
+      if (timer) remaining = Math.max(0, remaining - (performance.now() - started));
       clearTimeout(timer);
+      timer = null;
       toggle.textContent = stopped ? '▶' : 'Ⅱ';
       toggle.setAttribute('aria-label', stopped ? 'המשך מעבר בין תשדירים' : 'השהיית התשדירים');
-      const run = visible && !document.hidden && !stopped && !panels[current].contains(document.activeElement);
+      const run = visible && !document.hidden && !stopped;
       el.classList.toggle('resting', !run);
-      if (run) timer = setTimeout(() => show(1 - current), 10000);
+      if (run) {
+        started = performance.now();
+        timer = setTimeout(() => show(1 - current), remaining);
+      }
     }
     function show(index) {
+      if (index !== current) {
+        clearTimeout(timer);
+        timer = null;
+        remaining = 10000;
+      }
       current = index;
+      link.href = index ? '#/inbox' : '#/m/' + encodeURIComponent('ערכין');
+      link.textContent = index ? 'לאזור האישי' : 'לשיעורי ערכין';
+      el.dataset.start = index;
       panels.forEach((panel, i) => {
         panel.inert = i !== index;
         tabs[i].setAttribute('aria-pressed', String(i === index));
@@ -2093,8 +2117,6 @@
     }, {threshold: .25});
     io.observe(el);
     document.addEventListener('visibilitychange', sync);
-    el.addEventListener('focusin', sync);
-    el.addEventListener('focusout', () => queueMicrotask(() => { if (el.isConnected) sync(); }));
     tabs.forEach((tab, i) => tab.onclick = () => show(i));
     toggle.onclick = () => { stopped = !stopped; sync(); };
     function stop() {
@@ -2120,5 +2142,5 @@
   initNavState();
   sideList();
   route();
-  if ((SNAP.failed || []).some(p => p.endsWith('list.json'))) toast('חלק מהשיעורים לא נטענו — כדאי לרענן את הדף');
+  if ((SNAP.failed || []).some(p => p.endsWith('list.json'))) toast('חלק מהשיעורים לא נטענו. כדאי לרענן את הדף');
 })();
