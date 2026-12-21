@@ -2083,8 +2083,8 @@
         beats: [
           { ms: 1450, cls: 'cb-open', html: `<span class="camp-k">שיעורי הרב ולדומירסקי</span><strong class="camp-cine">סיימנו</strong><span class="camp-sub">סדר קדשים · מסכת שלמה באתר</span>` },
           { ms: 1600, cls: 'cb-hero', html: `<span class="camp-k">הדרן עלך · סדר קדשים</span><strong class="camp-cine is-gold">מסכת ערכין</strong><span class="camp-sub">כל השיעורים פתוחים להאזנה וללימוד</span>` },
-          { ms: 1700, cls: 'cb-stats', html: `<div class="camp-bignums"><div><b>9</b><span>פרקים</span></div><i></i><div><b>${arN}</b><span>שיעורים</span></div></div><span class="camp-sub">עם טקסט המשנה ופירוש ברטנורא · ובקרוב תמורה</span>` },
-          { ms: 5600, cls: 'cb-end', html: `<span class="camp-k">הדרן עלך · סדר קדשים</span><h2 class="camp-h">מסכת ערכין</h2><p class="camp-sub">כל המסכת עכשיו באתר — ובקרוב מתחילים מסכת תמורה</p><div class="camp-stats"><span><b>9</b> פרקים</span><i></i><span><b>${arN}</b> שיעורים מלאים</span><i></i><span>עם ברטנורא</span></div><div class="camp-acts"><a class="cta-gold" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a><button type="button" class="cta-replay" data-camp-replay aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
+          { ms: 1700, cls: 'cb-stats', html: `<div class="camp-bignums"><div><b>9</b><span>פרקים</span></div><i></i><div><b>${arN}</b><span>שיעורים</span></div></div><span class="camp-sub">עם טקסט המשנה ופירוש ברטנורא בכל שיעור</span>` },
+          { ms: 5600, cls: 'cb-end', html: `<span class="camp-k">הדרן עלך · סדר קדשים</span><h2 class="camp-h">מסכת ערכין</h2><p class="camp-sub">כל המסכת פתוחה עכשיו להאזנה וללימוד באתר</p><div class="camp-stats"><span><b>9</b> פרקים</span><i></i><span><b>${arN}</b> שיעורים מלאים</span><i></i><span>עם ברטנורא</span></div><div class="camp-acts"><a class="cta-gold" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a><button type="button" class="cta-replay" data-camp-replay aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
         ],
       },
       {
@@ -2093,7 +2093,7 @@
         brush: BRUSH_NOIR,
         wm: '״',
         beats: [
-          { ms: 1450, cls: 'cb-open', html: `<span class="camp-k">חדש באתר השיעורים</span><strong class="camp-cine">יש שאלה?</strong><span class="camp-sub">באמצע השיעור — שואלים ישר במקום</span>` },
+          { ms: 1450, cls: 'cb-open', html: `<span class="camp-k">חדש באתר השיעורים</span><strong class="camp-cine">יש שאלה?</strong><span class="camp-sub">שואלים ישר במקום, בלי לצאת מהשיעור</span>` },
           { ms: 1650, cls: 'cb-hero', html: `<span class="camp-k">תשובה ישירה בשרשור</span><strong class="camp-cine is-gold">הרב משיב</strong><span class="camp-sub">תגובות ושאלות מתחת לכל שיעור, והתראות בזמן אמת</span>` },
           { ms: 5600, cls: 'cb-end', html: `<span class="camp-k">חדש באתר השיעורים</span><h2 class="camp-h">תגובות ואזור אישי</h2><p class="camp-sub">יש שאלה באמצע השיעור? שואלים ישירות, מקבלים תשובה מהרב ומתעדכנים בכל מכשיר עם Google</p><div class="camp-acts"><a class="cta-cream" href="#/inbox">כניסה לאזור האישי</a><button type="button" class="cta-replay" data-camp-replay aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
         ],
