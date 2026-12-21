@@ -9,3 +9,5 @@ node_modules/
 .env*
 *.local.json
 *.local.txt
+/img/learning-window.mp4
+/img/study-partners.mp4

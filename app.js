@@ -2039,29 +2039,15 @@
     const startIdx = forced === '2' ? 1 : 0;
     const count = masechet['ערכין']?.items.length || 49;
     return `<section class="camp" id="campBanner" aria-label="תשדירים" data-start="${startIdx}">
-      <svg class="streams" aria-hidden="true" viewBox="0 0 1000 320" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="flowA" x2=".8" y2=".6"><stop stop-color="var(--glow)"/><stop offset=".52" stop-color="var(--sky)"/><stop offset="1" stop-color="var(--deep)"/></linearGradient>
-          <linearGradient id="flowB" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset="1" stop-color="var(--deep)"/></linearGradient>
-        </defs>
-        <g id="campaignWave">
-          <path fill="url(#flowB)" d="M-100 33Q85 45 128 174C169 300 71 315 382 370H-100Z"/>
-          <path fill="url(#flowA)" d="M-100 342C115 298 26 112 324 -34L196 -60C36 37 51 205 -100 188Z"/>
-          <path fill="url(#flowA)" d="M-100 83C110 68 22 325 413 371H242C72 362 7 190 -100 246Z"/>
-          <path fill="none" stroke="white" opacity=".6" d="M-60 60C132 62 53 297 390 349M-40 288C102 260 35 105 269 -19"/>
-          <path fill="none" stroke="var(--pop)" stroke-width="7" d="M-50 35C118 44 90 300 365 365"/>
-        </g>
-        <use href="#campaignWave" transform="rotate(180 500 160)"/>
-      </svg>
       <article>
-        <div class="shout">הדרן עלך!</div>
-        <h2>מסכת <em>ערכין</em></h2>
-        <p><span>תשעה פרקים. ${count} שיעורים.</span><span>כל המסכת מחכה לכם באתר</span></p>
+        <img src="img/learning-window.jpg" data-still="img/learning-window.jpg" data-gif="img/learning-window.gif" alt="">
+        <small>הדרן עלך</small><h2>מסכת ערכין</h2>
+        <p>תשעה פרקים<br>${count} שיעורים להאזנה</p>
       </article>
       <article inert>
-        <div class="shout">ישר לרב</div>
-        <h2>יש לכם <em>שאלה?</em></h2>
-        <p><span>כותבים תגובה מתחת לשיעור</span><span>התשובה מחכה באזור האישי</span></p>
+        <img src="img/study-partners.jpg" data-still="img/study-partners.jpg" data-gif="img/study-partners.gif" alt="">
+        <small>האזור האישי</small><h2>יש שאלה לרב?</h2>
+        <p>שואלים מתחת לשיעור<br>ומקבלים תשובה כאן</p>
       </article>
       <a class="camp-link" href="#/m/${encodeURIComponent('ערכין')}">לשיעורי ערכין</a>
       <button class="camp-x" aria-label="סגירת התשדיר">${icon('x')}</button>
@@ -2080,27 +2066,39 @@
     const tabs = [...el.querySelectorAll('.camp-nav button:not(.camp-toggle)')];
     const link = $('.camp-link', el);
     const toggle = $('.camp-toggle', el);
-    let current = Number(el.dataset.start), visible = false, timer, remaining = 10000, started = 0;
+    const pictures = panels.map(panel => panel.querySelector('img'));
+    const durations = [8000, 6000];
+    let current = Number(el.dataset.start), visible = false, timer, disposed = false, sequence = 0;
     let stopped = matchMedia('(prefers-reduced-motion: reduce)').matches;
     function sync() {
-      if (timer) remaining = Math.max(0, remaining - (performance.now() - started));
       clearTimeout(timer);
-      timer = null;
+      const turn = ++sequence;
       toggle.textContent = stopped ? '▶' : 'Ⅱ';
       toggle.setAttribute('aria-label', stopped ? 'המשך מעבר בין תשדירים' : 'השהיית התשדירים');
-      const run = visible && !document.hidden && !stopped;
-      el.classList.toggle('resting', !run);
-      if (run) {
-        started = performance.now();
-        timer = setTimeout(() => show(1 - current), remaining);
+      const run = visible && !document.hidden && !stopped && !disposed;
+      pictures.forEach((picture, i) => {
+        if (i !== current || !run) picture.src = picture.dataset.still;
+      });
+      if (!run) return;
+      const picture = pictures[current];
+      picture.src = picture.dataset.gif;
+      function schedule() {
+        if (turn !== sequence || disposed) return;
+        timer = setTimeout(() => show(1 - current), durations[current]);
+        const next = pictures[1 - current];
+        if (!next.dataset.warm) {
+          const preload = new Image();
+          preload.src = next.dataset.gif;
+          next.dataset.warm = '1';
+        }
       }
+      picture.decode().then(schedule, () => {
+        if (turn !== sequence || disposed) return;
+        picture.src = picture.dataset.still;
+        schedule();
+      });
     }
     function show(index) {
-      if (index !== current) {
-        clearTimeout(timer);
-        timer = null;
-        remaining = 10000;
-      }
       current = index;
       link.href = index ? '#/inbox' : '#/m/' + encodeURIComponent('ערכין');
       link.textContent = index ? 'לאזור האישי' : 'לשיעורי ערכין';
@@ -2120,6 +2118,8 @@
     tabs.forEach((tab, i) => tab.onclick = () => show(i));
     toggle.onclick = () => { stopped = !stopped; sync(); };
     function stop() {
+      disposed = true;
+      sequence++;
       clearTimeout(timer);
       io.disconnect();
       document.removeEventListener('visibilitychange', sync);
