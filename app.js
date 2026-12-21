@@ -2038,18 +2038,46 @@
     }
     const startIdx = forced === '2' ? 1 : 0;
     const count = masechet['ערכין']?.items.length || 49;
+    const orn = `<div class="camp-glow" aria-hidden="true"></div><div class="camp-frame" aria-hidden="true"></div><svg class="camp-orn" viewBox="0 0 560 248" preserveAspectRatio="none" aria-hidden="true"><path d="M536 24 L536 16 L528 16 M540 20 L540 12 L532 12 M536 224 L536 232 L528 232 M540 228 L540 236 L532 236" fill="none" stroke="#e8c373" stroke-width="1.2" opacity="0.65"/></svg>`;
     return `<section class="camp" id="campBanner" aria-label="תשדירים" data-start="${startIdx}">
-      <article>
-        <img src="img/learning-window.jpg" data-still="img/learning-window.jpg" data-gif="img/learning-window.gif" alt="">
-        <h2>סיום מסכת <strong>ערכין</strong></h2>
-        <p>כל ${count} השיעורים להאזנה</p>
+      <article class="camp-s1">
+        <img class="camp-pic" src="img/learning-window.jpg" data-still="img/learning-window.jpg" data-gif="img/learning-window.gif" alt="">
+        ${orn}<span class="camp-wm" aria-hidden="true">ט׳</span>
+        <div class="camp-body">
+          <div class="camp-top">
+            <span class="camp-k"><i class="dia" aria-hidden="true"></i>הדרן עלך · סדר קדשים</span>
+            <i class="camp-rule" aria-hidden="true"></i>
+            <div class="camp-beats" aria-hidden="true">
+              <strong class="cb b1">סיימנו</strong>
+              <strong class="cb b2">מסכת</strong>
+              <strong class="cb b3 is-gold">ערכין</strong>
+            </div>
+            <div class="camp-final">
+              <h2>מסכת ערכין</h2>
+              <p>ט׳ פרקים · ${count} שיעורים מלאים להאזנה</p>
+            </div>
+          </div>
+        </div>
       </article>
-      <article inert>
-        <img src="img/study-partners.jpg" data-still="img/study-partners.jpg" data-gif="img/study-partners.gif" alt="">
-        <h2>יש לכם <strong>שאלה לרב?</strong></h2>
-        <p>שואלים מתחת לשיעור.<br>התשובה באזור האישי.</p>
+      <article class="camp-s2" inert>
+        <img class="camp-pic" src="img/study-partners.jpg" data-still="img/study-partners.jpg" data-gif="img/study-partners.gif" alt="">
+        ${orn}<span class="camp-wm" aria-hidden="true">״</span>
+        <div class="camp-body">
+          <div class="camp-top">
+            <span class="camp-k"><i class="dia" aria-hidden="true"></i>חדש באתר</span>
+            <i class="camp-rule" aria-hidden="true"></i>
+            <div class="camp-beats" aria-hidden="true">
+              <strong class="cb q1">יש שאלה?</strong>
+              <strong class="cb q2 is-gold">שואלים על השיעור</strong>
+            </div>
+            <div class="camp-final">
+              <h2>יש שאלה על השיעור?</h2>
+              <p>שואלים בתגובות השיעור,<br>ועוקבים אחרי התשובות באזור האישי</p>
+            </div>
+          </div>
+        </div>
       </article>
-      <a class="camp-link" href="#/m/${encodeURIComponent('ערכין')}">לשיעורי ערכין</a>
+      <a class="camp-link" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a>
       <button class="camp-x" aria-label="סגירת התשדיר">${icon('x')}</button>
       <div class="camp-nav">
         <button aria-label="סיום מסכת ערכין"></button><button aria-label="האזור האישי"></button>
@@ -2076,14 +2104,19 @@
       toggle.textContent = stopped ? '▶' : 'Ⅱ';
       toggle.setAttribute('aria-label', stopped ? 'המשך מעבר בין תשדירים' : 'השהיית התשדירים');
       const run = visible && !document.hidden && !stopped && !disposed;
+      el.classList.toggle('is-paused', !run);
       pictures.forEach((picture, i) => {
         if (i !== current || !run) picture.src = picture.dataset.still;
       });
       if (!run) return;
       const picture = pictures[current];
+      const panel = panels[current];
       picture.src = picture.dataset.gif;
       function schedule() {
         if (turn !== sequence || disposed) return;
+        panel.classList.remove('is-go');
+        void panel.offsetWidth;
+        panel.classList.add('is-go');
         timer = setTimeout(() => show(1 - current), durations[current]);
         const next = pictures[1 - current];
         if (!next.dataset.warm) {
@@ -2101,10 +2134,11 @@
     function show(index) {
       current = index;
       link.href = index ? '#/inbox' : '#/m/' + encodeURIComponent('ערכין');
-      link.textContent = index ? 'לאזור האישי' : 'לשיעורי ערכין';
+      link.textContent = index ? 'לאזור האישי' : 'לכל שיעורי ערכין';
       el.dataset.start = index;
       panels.forEach((panel, i) => {
         panel.inert = i !== index;
+        panel.classList.remove('is-go');
         tabs[i].setAttribute('aria-pressed', String(i === index));
       });
       sync();
