@@ -2223,16 +2223,18 @@ h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:
 .ep-body p:not(.wait),.bart-p{font:400 var(--fs-reading)/1.72 var(--f-title);text-wrap:pretty}
 .yt-t,.ct-tk-msg,.ct-tk-ans p{font:400 var(--fs-body)/var(--leading-copy) var(--f-ui);text-wrap:pretty}
 .sc-cap,.ep-body b span,.ct-tk-meta small,.ct-tk-ans small{font:400 var(--fs-meta)/1.4 var(--f-ui)}
+@font-face{font-family:CampaignHeebo;src:url("img/heebo.ttf") format("truetype");font-weight:100 900;font-display:swap}
 .camp{position:relative;isolation:isolate;overflow:hidden;container-type:inline-size;width:min(500px,calc(100% - 2 * var(--gutter,12px)));height:236px;margin:20px auto;border-radius:16px;background:#171611;color:#fff9ed;direction:rtl;font-family:var(--f-ui,Arial);box-shadow:0 6px 24px #130e091c}
 .camp article{box-sizing:border-box;position:absolute;inset:0;text-align:right;padding:30px 6% 0 49%;background:#191911;transition:opacity .38s}
 .camp article+article{background:#271a11}
 .camp article[inert]{opacity:0;pointer-events:none}
 .camp img{display:block;position:absolute;left:0;top:0;width:55%;height:100%;object-fit:cover;object-position:45% 40%;mask-image:linear-gradient(to right,black 66%,transparent)}
-.camp small{display:flex;align-items:center;gap:8px;font:500 14px/1.4 var(--f-ui,Arial);color:#efd294}
-.camp small:before{content:"";width:20px;height:1px;background:currentColor}
-.camp h2{font:700 clamp(23px,6.5cqw,33px)/1.18 var(--f-title,"Times New Roman");margin:6px 0 8px;color:inherit;letter-spacing:normal}
-.camp p{font:400 clamp(14px,3.5cqw,16px)/1.45 var(--f-ui,Arial);margin:0;color:#f1e9df}
-.camp .camp-link{position:absolute;right:6%;bottom:27px;display:flex;align-items:center;justify-content:space-between;width:min(166px,45%);height:42px;box-sizing:border-box;padding:0 14px;border-radius:8px;background:#f5deae;color:#20160b;text-decoration:none;font:600 15px/1 var(--f-ui,Arial)}
+.camp h2,.camp p{font-family:CampaignHeebo,Arial,sans-serif;margin:0;letter-spacing:normal;text-align:start}
+.camp h2{color:#ebca8d;font-size:clamp(16px,4cqw,20px);line-height:1.3;font-weight:500}
+.camp h2 strong{display:block;font-weight:700;color:#fffaf0;font-size:clamp(24px,6.6cqw,33px);line-height:1.2}
+.camp article:first-child strong{font-size:clamp(29px,7.2cqw,36px)}
+.camp p{font-size:clamp(13px,3.45cqw,16px);font-weight:400;line-height:1.4;color:#f0eae0;margin-top:8px}
+.camp .camp-link{position:absolute;right:6%;bottom:27px;display:flex;align-items:center;justify-content:space-between;width:min(166px,45%);height:42px;box-sizing:border-box;padding:0 14px;border-radius:8px;background:#f5deae;color:#20160b;text-decoration:none;font:600 15px/1 CampaignHeebo,Arial}
 .camp-link:after{content:"←";font-size:20px}
 .camp .camp-link:hover{background:#fff1d5}
 .camp button{display:grid;place-items:center;width:36px;height:36px;cursor:pointer;padding:0;border:0;background:none;color:white;font:600 15px Arial}
@@ -2243,9 +2245,9 @@ h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:
 .camp-nav [aria-pressed=true]:before{background:#ffe4ae}
 .camp :focus-visible{outline:2px solid white;outline-offset:2px}
 @container(max-width:400px){
- .camp article{padding:26px 4% 0 47%}
+ .camp article{padding:32px 4% 0 47%}
  .camp img{width:52%;object-position:39% 50%}
- .camp h2{font-size:clamp(20px,6.3cqw,25px)}
+ 
  .camp .camp-link{right:4%;width:49%;padding:0 9px;font-size:14px}
  .camp p{font-size:13px}
 }

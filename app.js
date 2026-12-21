@@ -2041,13 +2041,13 @@
     return `<section class="camp" id="campBanner" aria-label="תשדירים" data-start="${startIdx}">
       <article>
         <img src="img/learning-window.jpg" data-still="img/learning-window.jpg" data-gif="img/learning-window.gif" alt="">
-        <small>הדרן עלך</small><h2>מסכת ערכין</h2>
-        <p>תשעה פרקים<br>${count} שיעורים להאזנה</p>
+        <h2>סיום מסכת <strong>ערכין</strong></h2>
+        <p>כל ${count} השיעורים להאזנה</p>
       </article>
       <article inert>
         <img src="img/study-partners.jpg" data-still="img/study-partners.jpg" data-gif="img/study-partners.gif" alt="">
-        <small>האזור האישי</small><h2>יש שאלה לרב?</h2>
-        <p>שואלים מתחת לשיעור<br>ומקבלים תשובה כאן</p>
+        <h2>יש לכם <strong>שאלה לרב?</strong></h2>
+        <p>שואלים מתחת לשיעור.<br>התשובה באזור האישי.</p>
       </article>
       <a class="camp-link" href="#/m/${encodeURIComponent('ערכין')}">לשיעורי ערכין</a>
       <button class="camp-x" aria-label="סגירת התשדיר">${icon('x')}</button>
