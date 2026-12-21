@@ -14,10 +14,12 @@
   :root{ color-scheme: dark; --bg: oklch(0.135 0.006 60); --text: oklch(0.975 0.006 85); --text-2: oklch(0.83 0.012 80); --accent: oklch(0.83 0.135 84); }
   @media (prefers-color-scheme: light){ :root{ color-scheme: light; --bg: #f4f1ea; --text: oklch(0.22 0.01 60); --text-2: oklch(0.4 0.012 60); --accent: oklch(0.6 0.13 72); } }
   *{ box-sizing: border-box; }
-  body{ margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.7 "Rubik", system-ui, sans-serif; }
+  body{ margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.65 "Rubik", system-ui, sans-serif; }
   main{ max-width: 680px; margin: 0 auto; padding: 20px max(18px, env(safe-area-inset-right)) 72px max(18px, env(safe-area-inset-left)); }
   .back{ display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; transition: color .18s; }
   .back:hover{ color: var(--accent); }
+  h1,h2{ text-wrap: balance; letter-spacing: normal; }
+  p,li{ text-wrap: pretty; }
   h1{ margin: 12px 0 8px; font: 700 clamp(2rem, 6vw, 2.75rem)/1.15 "Frank Ruhl Libre", "Times New Roman", serif; }
   p{ margin: 0 0 14px; color: var(--text-2); }
   b{ color: var(--text); font-weight: 600; }

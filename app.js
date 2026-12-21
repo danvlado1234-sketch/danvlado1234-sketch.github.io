@@ -2037,166 +2037,78 @@
       if (store.get(CAMP_KEY, '') === CAMP_VER) return '';
     }
     const startIdx = forced === '2' ? 1 : 0;
-    return `<section class="camp is-arakhin" id="campBanner" role="region" aria-label="תשדיר באתר" data-start="${startIdx}">
-      <div class="camp-bg" aria-hidden="true"></div>
-      <div class="camp-wash" aria-hidden="true"></div>
-      <div class="camp-brush-wrap" aria-hidden="true"></div>
-      <div class="camp-flare" aria-hidden="true"></div>
-      <span class="camp-wm" aria-hidden="true"></span>
-      <button class="camp-x" type="button" data-camp-close aria-label="סגירת התשדיר">${icon('x')}</button>
-      <div class="camp-stage"></div>
-      <div class="camp-bars" role="tablist" aria-label="מעבר בין תשדירים">
-        <button type="button" class="camp-seg" data-camp-go="0" aria-label="תשדיר 1: סיום מסכת ערכין"><i><b></b></i></button>
-        <button type="button" class="camp-seg" data-camp-go="1" aria-label="תשדיר 2: תגובות ואזור אישי"><i><b></b></i></button>
+    const count = masechet['ערכין']?.items.length || 49;
+    const photo = esc(HERO(MART['ערכין'] || ART['ערכין'] || FALLBACK, 900));
+    return `<section class="camp" id="campBanner" aria-label="תשדירים" data-start="${startIdx}">
+      <article><img src="${photo}" alt="">
+        <div class="camp-copy"><span>סדר קדשים</span>
+          <h2>סיום מסכת ערכין</h2>
+          <p>${count} שיעורים על כל תשעת הפרקים עם פירוש ברטנורא.</p>
+          <a href="#/m/${encodeURIComponent('ערכין')}">לשיעורי ערכין <b aria-hidden="true">←</b></a>
+        </div>
+      </article>
+      <article><img src="img/rabbi-crop-900.webp" alt="">
+        <div class="camp-copy"><span>האזור האישי</span>
+          <h2>שאלה לרב?</h2>
+          <p>כותבים מתחת לשיעור ומקבלים את התשובה באזור האישי.</p>
+          <a href="#/inbox">לאזור האישי <b aria-hidden="true">←</b></a>
+        </div>
+      </article>
+      <button class="camp-x" aria-label="סגירת התשדיר">${icon('x')}</button>
+      <div class="camp-nav">
+        <button aria-label="סיום מסכת ערכין"></button><button aria-label="האזור האישי"></button>
+        <button class="camp-toggle"></button>
       </div>
     </section>`;
   }
   function mountCampaign() {
-    if (campCtrl) { campCtrl.stop(); campCtrl = null; }
+    campCtrl?.stop();
+    campCtrl = null;
     const el = $('#campBanner');
     if (!el) return;
-    const arN = masechet['ערכין']?.items.length || 49;
-    const arImg = esc(HERO(MART['ערכין'] || ART['ערכין'] || FALLBACK, 900));
-    const BRUSH_AR = `<svg class="camp-brush" viewBox="0 0 800 260" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="cBr1" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f2c464" stop-opacity="0.36"/><stop offset="55%" stop-color="#c96b2c" stop-opacity="0.2"/><stop offset="100%" stop-color="#c96b2c" stop-opacity="0"/></linearGradient>
-        <linearGradient id="cBr2" x1="1" y1="0" x2="0" y2="0"><stop offset="0%" stop-color="#ffdfa0" stop-opacity="0.56"/><stop offset="100%" stop-color="#ffdfa0" stop-opacity="0"/></linearGradient>
-      </defs>
-      <path class="cb-fill" d="M820 44 C690 22, 570 68, 430 88 C560 112, 690 128, 820 116 Z" fill="url(#cBr1)"/>
-      <path class="cb-stroke" d="M810 142 C670 124, 520 156, 360 146" fill="none" stroke="url(#cBr2)" stroke-width="4" stroke-linecap="round"/>
-      <path class="cb-stroke is-d2" d="M790 198 C650 184, 550 212, 460 202" fill="none" stroke="url(#cBr2)" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
-    </svg>`;
-    const BRUSH_NOIR = `<svg class="camp-brush" viewBox="0 0 800 260" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="cBr3" x1="1" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0c264" stop-opacity="0.34"/><stop offset="48%" stop-color="#a63c4f" stop-opacity="0.3"/><stop offset="100%" stop-color="#a63c4f" stop-opacity="0"/></linearGradient>
-        <linearGradient id="cBr4" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#e8b85a" stop-opacity="0.48"/><stop offset="100%" stop-color="#e8b85a" stop-opacity="0"/></linearGradient>
-      </defs>
-      <path class="cb-fill" d="M-20 215 C140 165, 300 210, 490 120 C610 64, 710 40, 820 56 L820 126 C680 122, 560 164, 410 218 C250 266, 95 245, -20 260 Z" fill="url(#cBr3)"/>
-      <path class="cb-stroke" d="M40 72 C190 36, 310 92, 460 54" fill="none" stroke="url(#cBr4)" stroke-width="3.5" stroke-linecap="round"/>
-    </svg>`;
-    const SPOTS = [
-      {
-        kind: 'is-arakhin',
-        bg: `<img src="${arImg}" alt=""><div class="sp-sunshaft"></div><div class="sp-motes">${'<i></i>'.repeat(6)}</div>`,
-        brush: BRUSH_AR,
-        wm: 'ט׳',
-        beats: [
-          { ms: 1450, cls: 'cb-open', html: `<span class="camp-k">שיעורי הרב ולדומירסקי</span><strong class="camp-cine">סיימנו</strong><span class="camp-sub">סדר קדשים · מסכת שלמה באתר</span>` },
-          { ms: 1600, cls: 'cb-hero', html: `<span class="camp-k">הדרן עלך · סדר קדשים</span><strong class="camp-cine is-gold">מסכת ערכין</strong><span class="camp-sub">כל השיעורים פתוחים להאזנה וללימוד</span>` },
-          { ms: 1700, cls: 'cb-stats', html: `<div class="camp-bignums"><div><b>9</b><span>פרקים</span></div><i></i><div><b>${arN}</b><span>שיעורים</span></div></div><span class="camp-sub">עם טקסט המשנה ופירוש ברטנורא בכל שיעור</span>` },
-          { ms: 5600, cls: 'cb-end', html: `<span class="camp-k">הדרן עלך · סדר קדשים</span><h2 class="camp-h">מסכת ערכין</h2><p class="camp-sub">כל המסכת פתוחה עכשיו להאזנה וללימוד באתר</p><div class="camp-stats"><span><b>9</b> פרקים</span><i></i><span><b>${arN}</b> שיעורים מלאים</span><i></i><span>עם ברטנורא</span></div><div class="camp-acts"><a class="cta-gold" href="#/m/${encodeURIComponent('ערכין')}">לכל שיעורי ערכין</a><button type="button" class="cta-replay" data-camp-replay aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
-        ],
-      },
-      {
-        kind: 'is-noir',
-        bg: `<i class="sp-beam"></i>`,
-        brush: BRUSH_NOIR,
-        wm: '״',
-        beats: [
-          { ms: 1450, cls: 'cb-open', html: `<span class="camp-k">חדש באתר השיעורים</span><strong class="camp-cine">יש שאלה?</strong><span class="camp-sub">שואלים ישר במקום, בלי לצאת מהשיעור</span>` },
-          { ms: 1650, cls: 'cb-hero', html: `<span class="camp-k">תשובה ישירה בשרשור</span><strong class="camp-cine is-gold">הרב משיב</strong><span class="camp-sub">תגובות ושאלות מתחת לכל שיעור, והתראות בזמן אמת</span>` },
-          { ms: 5600, cls: 'cb-end', html: `<span class="camp-k">חדש באתר השיעורים</span><h2 class="camp-h">תגובות ואזור אישי</h2><p class="camp-sub">יש שאלה באמצע השיעור? שואלים ישירות, מקבלים תשובה מהרב ומתעדכנים בכל מכשיר עם Google</p><div class="camp-acts"><a class="cta-cream" href="#/inbox">כניסה לאזור האישי</a><button type="button" class="cta-replay" data-camp-replay aria-label="צפייה חוזרת">${icon('cont')}</button></div>` },
-        ],
-      },
-    ];
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let spotIdx = Number(el.dataset.start) || 0, beatIdx = 0, timer = null, paused = false, inView = true, remMs = 0, startedAt = 0;
-    const bgEl = $('.camp-bg', el), brushEl = $('.camp-brush-wrap', el), wmEl = $('.camp-wm', el), stageEl = $('.camp-stage', el), flareEl = $('.camp-flare', el);
-    const segs = [...el.querySelectorAll('.camp-seg')];
-
-    const clearT = () => { clearTimeout(timer); timer = null; };
-    const totalMs = (s) => s.beats.reduce((sum, b) => sum + b.ms, 0);
-    function pulseFlare() {
-      if (!flareEl || reduced) return;
-      flareEl.classList.remove('is-go');
-      void flareEl.offsetWidth;
-      flareEl.classList.add('is-go');
+    const panels = [...el.querySelectorAll('article')];
+    const tabs = [...el.querySelectorAll('.camp-nav button:not(.camp-toggle)')];
+    const toggle = $('.camp-toggle', el);
+    let current = Number(el.dataset.start), visible = false, timer;
+    let stopped = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function sync() {
+      clearTimeout(timer);
+      toggle.textContent = stopped ? '▶' : 'Ⅱ';
+      toggle.setAttribute('aria-label', stopped ? 'המשך מעבר בין תשדירים' : 'השהיית התשדירים');
+      const run = visible && !document.hidden && !stopped && !panels[current].contains(document.activeElement);
+      el.classList.toggle('resting', !run);
+      if (run) timer = setTimeout(() => show(1 - current), 10000);
     }
-    function syncBars(sIdx, fromStart) {
-      const dur = totalMs(SPOTS[sIdx]);
-      segs.forEach((seg, i) => {
-        seg.setAttribute('aria-selected', String(i === sIdx));
-        const fill = seg.querySelector('b');
-        fill.style.animation = 'none';
-        fill.style.width = i < sIdx ? '100%' : '0%';
-        if (i === sIdx) {
-          if (reduced) { fill.style.width = '100%'; }
-          else if (fromStart) {
-            void fill.offsetWidth;
-            fill.style.animation = `spProg ${dur}ms linear forwards`;
-            fill.style.animationPlayState = paused ? 'paused' : 'running';
-          }
-        }
+    function show(index) {
+      current = index;
+      panels.forEach((panel, i) => {
+        panel.inert = i !== index;
+        tabs[i].setAttribute('aria-pressed', String(i === index));
       });
+      sync();
     }
-    function schedule(ms) {
-      clearT();
-      if (reduced || !el.isConnected) return;
-      remMs = ms;
-      startedAt = Date.now();
-      if (paused || !inView || document.hidden) return;
-      timer = setTimeout(() => {
-        const s = SPOTS[spotIdx];
-        if (beatIdx + 1 < s.beats.length) showBeat(beatIdx + 1);
-        else loadSpot((spotIdx + 1) % SPOTS.length);
-      }, ms);
+    const io = new IntersectionObserver(entries => {
+      visible = entries[entries.length - 1].intersectionRatio >= .25;
+      sync();
+    }, {threshold: .25});
+    io.observe(el);
+    document.addEventListener('visibilitychange', sync);
+    el.addEventListener('focusin', sync);
+    el.addEventListener('focusout', () => queueMicrotask(() => { if (el.isConnected) sync(); }));
+    tabs.forEach((tab, i) => tab.onclick = () => show(i));
+    toggle.onclick = () => { stopped = !stopped; sync(); };
+    function stop() {
+      clearTimeout(timer);
+      io.disconnect();
+      document.removeEventListener('visibilitychange', sync);
     }
-    function showBeat(bIdx) {
-      if (!el.isConnected) return;
-      beatIdx = bIdx;
-      const s = SPOTS[spotIdx], b = s.beats[bIdx];
-      el.dataset.beat = b.cls;
-      if (bIdx > 0) pulseFlare();
-      stageEl.innerHTML = `<div class="camp-in ${b.cls}">${b.html}</div>`;
-      schedule(b.ms);
-    }
-    function loadSpot(idx) {
-      if (!el.isConnected) return;
-      spotIdx = idx;
-      const s = SPOTS[idx];
-      el.classList.remove('is-arakhin', 'is-noir');
-      el.classList.add(s.kind);
-      bgEl.innerHTML = s.bg;
-      brushEl.innerHTML = s.brush;
-      wmEl.textContent = s.wm;
-      pulseFlare();
-      syncBars(idx, true);
-      showBeat(reduced ? s.beats.length - 1 : 0);
-    }
-    function setPaused(next) {
-      if (paused === next) return;
-      paused = next;
-      const activeFill = segs[spotIdx]?.querySelector('b');
-      if (activeFill && !reduced) activeFill.style.animationPlayState = paused ? 'paused' : 'running';
-      if (paused) {
-        if (timer) { remMs = Math.max(250, remMs - (Date.now() - startedAt)); clearT(); }
-      } else if (remMs > 0 && inView && !document.hidden) {
-        schedule(remMs);
-      }
-    }
-    const onVis = () => setPaused(document.hidden || !inView);
-    const io = 'IntersectionObserver' in window ? new IntersectionObserver((ents) => {
-      inView = ents.some(e => e.isIntersecting);
-      setPaused(!inView || document.hidden);
-    }, { threshold: 0.25 }) : null;
-    io?.observe(el);
-    document.addEventListener('visibilitychange', onVis);
-    el.addEventListener('pointerenter', () => setPaused(true));
-    el.addEventListener('pointerleave', () => setPaused(false));
-    el.addEventListener('click', e => {
-      if (e.target.closest('[data-camp-close]')) {
-        clearT();
-        if (!params.get('spot')) store.set(CAMP_KEY, CAMP_VER);
-        el.classList.add('is-gone');
-        setTimeout(() => { io?.disconnect(); document.removeEventListener('visibilitychange', onVis); el.remove(); }, 220);
-        return;
-      }
-      const go = e.target.closest('[data-camp-go]');
-      if (go) { paused = false; loadSpot(Number(go.dataset.campGo) || 0); return; }
-      if (e.target.closest('[data-camp-replay]')) { paused = false; loadSpot(spotIdx); }
-    });
-    loadSpot(spotIdx);
-    campCtrl = { stop() { clearT(); io?.disconnect(); document.removeEventListener('visibilitychange', onVis); } };
+    $('.camp-x', el).onclick = () => {
+      stop();
+      if (!params.get('spot')) store.set(CAMP_KEY, CAMP_VER);
+      el.remove();
+    };
+    show(current);
+    campCtrl = {stop};
   }
   function initSpots() { mountCampaign(); }
 

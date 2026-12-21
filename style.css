@@ -2208,150 +2208,60 @@ body.has-bar .inv{ bottom: calc(var(--bar-h) + 24px); }
 /* ==========================================================================
    תשדיר קמפיין מובנה בדף הבית (מושן, משיחות צבע, טיפוגרפיה עשירה — 21.12–24.12.2026)
    ========================================================================== */
-.camp{
-  position: relative; isolation: isolate; overflow: hidden;
-  margin: clamp(18px, 3vh, 28px) var(--gutter) 4px;
-  border-radius: 18px; min-height: 256px; padding: clamp(24px, 3.2vw, 34px) clamp(24px, 3.6vw, 38px) 38px;
-  display: flex; align-items: center; color-scheme: dark;
-  background: #0c0907; color: #f7f2e8;
-  box-shadow: 0 24px 54px -20px oklch(0 0 0 / 0.72), inset 0 0 0 1px oklch(0.86 0.1 82 / 0.24);
-  transition: opacity .22s var(--ease), transform .24s var(--ease);
+/* Hebrew type scale. Reading and display use Frank Ruhl Libre, controls use Rubik. */
+:root{
+  --fs-section:clamp(1.35rem,1.16rem + .8vw,1.8rem);
+  --fs-reading:clamp(1.16rem,1.08rem + .38vw,1.38rem);
+  --leading-copy:1.65;
 }
-:root[data-theme="day"] .camp{
-  box-shadow: 0 22px 46px -20px oklch(0.2 0.04 55 / 0.4), inset 0 0 0 1px oklch(0.84 0.1 80 / 0.28);
+body{font-family:var(--f-ui);letter-spacing:normal}
+button,input,textarea,select{font-family:inherit}
+h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:balance}
+.bb-title,.hero h1,.page-title,.week h2{font-family:var(--f-title);font-weight:700;line-height:1.12}
+.ep-head h2,.row h2,.feedback-head h2,.sys-title{font:700 var(--fs-section)/1.22 var(--f-title)}
+.ep-body b,.sc-t,.cv-t{line-height:1.3}
+.ep-body p:not(.wait),.bart-p{font:400 var(--fs-reading)/1.72 var(--f-title);text-wrap:pretty}
+.yt-t,.ct-tk-msg,.ct-tk-ans p{font:400 var(--fs-body)/var(--leading-copy) var(--f-ui);text-wrap:pretty}
+.sc-cap,.ep-body b span,.ct-tk-meta small,.ct-tk-ans small{font:400 var(--fs-meta)/1.4 var(--f-ui)}
+.camp{position:relative;isolation:isolate;display:grid;overflow:hidden;border-radius:18px;
+  margin:22px var(--gutter) 8px;background:#201a15;color:#fff9ed;container-type:inline-size}
+.camp article{grid-area:1/1;position:relative;isolation:isolate;display:flex;align-items:center;overflow:hidden;
+  background:#241b14;transition:opacity .55s}
+.camp article[inert]{opacity:0;pointer-events:none}
+.camp article+article{background:#331b22}
+.camp article img{position:absolute;left:0;top:0;width:62%;height:100%;object-fit:cover;object-position:50% 42%;
+  mask-image:linear-gradient(to right,black 46%,transparent 99%);z-index:-1}
+.camp article+article img{object-position:50% 30%}
+.camp-copy{padding:32px 5% 52px;width:56%}
+.camp-copy span{display:flex;align-items:center;gap:12px;color:#edcc93;font:500 .94rem/1.4 var(--f-ui)}
+.camp-copy span:before{content:"";width:38px;height:6px;background:currentColor;clip-path:polygon(0 72%,14% 30%,86% 0,100% 27%,89% 38%,98% 60%,8% 100%,21% 65%)}
+.camp-copy h2{margin:7px 0;color:inherit;font:700 clamp(2.3rem,5.3cqw,4rem)/1.12 var(--f-title)}
+.camp-copy p{margin:0;max-width:36ch;color:#efe6da;font:400 var(--fs-body)/1.5 var(--f-ui);text-wrap:pretty}
+.camp-copy a{margin-top:19px;display:inline-flex;align-items:center;gap:18px;padding:0 19px;min-height:44px;
+  border-radius:9px;background:#f7e8ca;color:#271c13;font:500 1rem/1.3 var(--f-ui);text-decoration:none}
+.camp-copy a:hover{background:white}
+.camp-copy b{font-size:1.35rem;font-weight:400}
+.camp-x,.camp-nav button{display:grid;place-items:center;width:40px;height:40px;color:white;cursor:pointer}
+.camp-x{position:absolute;left:12px;top:12px;border-radius:50%;background:#140f0da6}
+.camp-nav{position:absolute;bottom:5px;right:5%;display:flex;align-items:center}
+.camp-nav [aria-pressed]::before{content:"";width:30px;height:3px;border-radius:4px;background:#ffffff60}
+.camp-nav [aria-pressed=true]::before{background:#f5d69b}
+.camp :focus-visible{outline:2px solid white;outline-offset:2px}
+@container (max-width:680px){
+  .camp article img{width:100%;height:52%;mask-image:linear-gradient(black 30%,#0009 49%,transparent 72%)}
+  .camp-copy{width:100%;padding:clamp(112px,32cqw,158px) 6% 50px}
+  .camp-copy h2{font-size:clamp(1.85rem,9cqw,2.65rem)}
+  .camp-copy p{font-size:1rem}
+  .camp-copy a{margin-top:14px}
 }
-.camp.is-gone{ opacity: 0; transform: scale(0.98); pointer-events: none; }
-.camp-bg{ position: absolute; inset: 0; z-index: -3; overflow: hidden; }
-.camp-bg img{
-  width: 100%; height: 100%; object-fit: cover; object-position: 18% 50%;
-  filter: brightness(0.76) contrast(1.12) saturate(1.1);
-  transform: scale(1.04);
-  transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1), object-position 1.6s cubic-bezier(0.22, 1, 0.36, 1), filter .8s var(--ease);
+@media(prefers-reduced-motion:no-preference){
+  .camp article:not([inert]) img{animation:campPan 10s ease-out both}
+  .camp article:not([inert]) .camp-copy{animation:campEnter .65s ease-out both}
+  .camp.resting article:not([inert]) img{animation-play-state:paused}
 }
-.camp.is-arakhin[data-beat="cb-open"] .camp-bg img{ transform: scale(1.18) translateX(-2%); object-position: 14% 56%; filter: brightness(0.68) contrast(1.16); }
-.camp.is-arakhin[data-beat="cb-hero"] .camp-bg img{ transform: scale(1.1); object-position: 20% 48%; filter: brightness(0.84) contrast(1.12) saturate(1.14); }
-.camp.is-arakhin[data-beat="cb-stats"] .camp-bg img{ transform: scale(1.07); object-position: 18% 54%; filter: brightness(0.62) contrast(1.15); }
-.camp.is-arakhin[data-beat="cb-end"] .camp-bg img{ transform: scale(1.03); object-position: 18% 50%; filter: brightness(0.76) contrast(1.12) saturate(1.1); }
-.camp-wash{ position: absolute; inset: 0; z-index: -2; pointer-events: none; transition: opacity .45s var(--ease); }
-.camp.is-arakhin .camp-wash{
-  background:
-    radial-gradient(ellipse 68% 85% at 88% 52%, rgba(214, 148, 42, 0.28) 0%, transparent 64%),
-    radial-gradient(ellipse 46% 62% at 64% 18%, rgba(162, 68, 36, 0.24) 0%, transparent 66%),
-    linear-gradient(to left, rgba(16, 11, 7, 0.94) 0%, rgba(18, 12, 8, 0.78) 48%, rgba(15, 11, 8, 0.26) 78%, rgba(10, 8, 6, 0.34) 100%),
-    linear-gradient(to top, rgba(10, 8, 6, 0.74) 0%, transparent 40%);
-}
-.camp.is-noir .camp-wash{
-  background:
-    radial-gradient(ellipse 62% 84% at 82% 44%, rgba(220, 162, 54, 0.26) 0%, transparent 66%),
-    radial-gradient(ellipse 58% 72% at 18% 74%, rgba(138, 48, 62, 0.34) 0%, transparent 68%),
-    radial-gradient(ellipse 50% 60% at 42% 16%, rgba(44, 78, 116, 0.24) 0%, transparent 66%),
-    linear-gradient(120deg, #0d0a0c 0%, #191214 52%, #110d0a 100%);
-}
-.camp-brush-wrap, .camp-brush{ position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
-.cb-fill{ animation: cbWash .9s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: right center; }
-.cb-stroke{ stroke-dasharray: 560; stroke-dashoffset: 560; animation: cbDraw 1.05s .12s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.cb-stroke.is-d2{ animation-delay: .28s; }
-@keyframes cbWash{ from{ opacity: 0; transform: scaleX(0.86); } to{ opacity: 1; transform: scaleX(1); } }
-@keyframes cbDraw{ to{ stroke-dashoffset: 0; } }
-.camp-flare{
-  position: absolute; inset-inline: -16%; top: 50%; height: 2px; z-index: 3; pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, oklch(0.95 0.11 84 / 0.2) 22%, #fff6d9 50%, oklch(0.95 0.11 84 / 0.2) 78%, transparent 100%);
-  box-shadow: 0 0 26px 8px oklch(0.84 0.14 82 / 0.45);
-  opacity: 0; transform: translateY(-50%) scaleX(0.15);
-}
-.camp-flare.is-go{ animation: spFlare .52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-.camp-wm{
-  position: absolute; inset-inline-end: 26px; bottom: -26px; z-index: -1; pointer-events: none;
-  font-family: var(--f-title); font-weight: 900; font-size: clamp(8.5rem, 13vw, 12rem); line-height: 0.85;
-  color: rgba(244, 210, 126, 0.085); animation: spWm 1.1s var(--ease) both;
-}
-.camp-stage{ position: relative; z-index: 2; width: 100%; }
-.camp-in{ max-width: 520px; display: grid; justify-items: start; gap: 6px; }
-.camp-k{
-  display: inline-flex; align-items: center; gap: 10px;
-  font-size: 0.8rem; font-weight: 700; letter-spacing: 0.1em; color: #f2cf7c;
-  animation: spFade .5s var(--ease) both;
-}
-.camp-k::after{ content: ""; width: 42px; height: 1.5px; background: linear-gradient(to left, #f2cf7c, transparent); animation: spHair .65s .06s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: right; }
-.camp-cine{
-  font-family: var(--f-title); font-weight: 900; font-size: clamp(3rem, 5.2vw, 4.35rem); line-height: 0.92; letter-spacing: -0.015em;
-  color: #fffcf4; text-shadow: 0 8px 28px rgba(0,0,0,0.68);
-  animation: spCine .78s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.camp-cine.is-gold, .camp-h{
-  background: linear-gradient(180deg, #fffcf4 0%, #f7dc96 62%, #d49a34 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 8px 24px rgba(0,0,0,0.58));
-}
-.camp-h{
-  margin: 0; font-family: var(--f-title); font-weight: 900;
-  font-size: clamp(2.5rem, 4.2vw, 3.4rem); line-height: 0.96; letter-spacing: -0.015em;
-  animation: spRack .55s var(--ease) both;
-}
-.camp.is-noir .camp-h{
-  background: linear-gradient(180deg, #ffffff 0%, #f6e7c8 72%, #dfb464 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.camp-sub{
-  margin: 4px 0 0; font-size: clamp(0.95rem, 1.15vw, 1.05rem); font-weight: 500; line-height: 1.48;
-  color: rgba(250, 245, 234, 0.88); animation: spRack .58s .1s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.camp-bignums{ display: flex; align-items: center; gap: 24px; margin: 2px 0 4px; animation: spRack .6s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.camp-bignums > div{ display: grid; justify-items: start; }
-.camp-bignums b{ font-family: var(--f-title); font-weight: 900; font-size: clamp(3rem, 5vw, 4rem); line-height: 0.9; color: #f4d27e; font-variant-numeric: tabular-nums; text-shadow: 0 6px 22px rgba(224,166,58,0.35); }
-.camp-bignums span{ font-size: 0.9rem; font-weight: 600; color: rgba(255,255,255,0.85); }
-.camp-bignums i{ width: 1px; height: 46px; background: linear-gradient(to bottom, transparent, rgba(244,210,126,0.45), transparent); }
-.camp-stats{
-  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 4px;
-  font-size: 0.86rem; font-weight: 600; color: rgba(246, 232, 198, 0.88);
-  animation: spFade .55s .14s var(--ease) both;
-}
-.camp-stats b{ font-family: var(--f-title); font-size: 1.38rem; font-weight: 900; color: #f4d27e; margin-inline-end: 4px; font-variant-numeric: tabular-nums; }
-.camp-stats i{ width: 1px; height: 15px; background: rgba(244, 210, 126, 0.34); }
-.camp-acts{ display: flex; align-items: center; gap: 10px; margin-top: 12px; animation: spFade .55s .18s var(--ease) both; }
-.cta-gold, .cta-cream{
-  display: inline-flex; align-items: center; justify-content: center;
-  height: 42px; padding: 0 22px; border-radius: var(--r-pill);
-  font-size: 0.92rem; font-weight: 700; transition: transform .18s var(--ease), filter .18s;
-}
-.cta-gold{ background: linear-gradient(135deg, #f6d789 0%, #d89b32 100%); color: #161109; box-shadow: 0 10px 26px -8px rgba(224, 166, 58, 0.65); }
-.cta-cream{ background: #faf5ea; color: #161109; box-shadow: 0 10px 26px -8px rgba(255, 248, 230, 0.38); }
-@media (hover: hover){ .cta-gold:hover, .cta-cream:hover{ filter: brightness(1.07); transform: translateY(-1px); } }
-.cta-gold:active, .cta-cream:active{ transform: scale(0.96); }
-.cta-replay{
-  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
-  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16); color: rgba(255,255,255,0.88);
-  transition: background .16s, color .16s, transform .22s var(--ease);
-}
-.cta-replay .i{ width: 17px; height: 17px; }
-@media (hover: hover){ .cta-replay:hover{ background: rgba(255,255,255,0.18); color: #fff; transform: rotate(-45deg); } }
-.camp-x{
-  position: absolute; top: 14px; inset-inline-end: 14px; z-index: 6;
-  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
-  background: rgba(0,0,0,0.46); border: 1px solid rgba(255,255,255,0.16); color: rgba(255,255,255,0.84);
-  backdrop-filter: blur(6px); transition: background .16s, color .16s;
-}
-.camp-x .i{ width: 15px; height: 15px; }
-@media (hover: hover){ .camp-x:hover{ background: rgba(0,0,0,0.75); color: #fff; } }
-.camp-bars{
-  position: absolute; inset-inline: clamp(20px, 3vw, 34px); bottom: 10px; z-index: 5;
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
-}
-.camp-seg{ padding: 6px 0; cursor: pointer; }
-.camp-seg i{ display: block; height: 3px; border-radius: 99px; background: rgba(255,255,255,0.2); overflow: hidden; }
-.camp-seg b{ display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d89f38, #fff1c4); }
-@media (max-width: 640px){
-  .camp{ min-height: 230px; padding: 22px 20px 34px; border-radius: 16px; }
-  .camp-in{ max-width: 100%; }
-  .camp-h{ font-size: 2.25rem; }
-  .camp-cine{ font-size: 2.7rem; }
-  .camp-wm{ font-size: 7.5rem; bottom: -18px; }
-}
-@media (prefers-reduced-motion: reduce){
-  .camp, .camp *{ animation: none !important; transition-duration: .01ms !important; }
-  .cb-stroke{ stroke-dashoffset: 0; }
-}
-
+@media(prefers-reduced-motion:reduce){.camp article{transition:none}}
+@keyframes campPan{from{transform:scale(1.065)}to{transform:scale(1)}}
+@keyframes campEnter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 /* רקע סרט: תנועת מצלמה חיה על תיבת הכסף ומאזני הנחושת של ערכין (wide-m-arakhin), אלומת שמש מפינה ימנית-עליונה */
 .sp-bg{ position: absolute; inset: 0; z-index: -3; overflow: hidden; }
 .sp-bg img{
