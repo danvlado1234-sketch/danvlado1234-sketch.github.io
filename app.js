@@ -182,16 +182,13 @@
       <div class="cap"><span>${showProg ? `נשארו ${remain(it.id)}` : rel(it.date)}</span></div>
     </a>`;
   const remain = id => { const p = prog[id]; const s = Math.max(0, (p[1] - p[0]) | 0); return s >= 60 ? `${Math.round(s / 60)} דק׳` : `${s} שנ׳`; };
-  // "משנה חדשה" רק במסכת שלומדים עכשיו: זו שהמשנה האחרונה שעלתה שייכת לה, אם עלתה בשבוע האחרון. מסכת שהסתיימה חוזרת לשם הסדר (22.12)
-  const newestOf = list => [...list].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.perek - a.perek || b.nums[0] - a.nums[0])[0];
-  const nowMasechet = (it => it && days(it.date) <= 7 ? it.masechet : '')(newestOf(mItems));
   const posterCard = name => {
     const s = masechet[name];
     const art = mArt(name) || SEDER_ART[sederOf[name]];
     const sub = s ? nLessons(s.items.length) : 'טרם הוקלט';
     return `<a class="poster${s ? '' : ' is-empty'}" href="#/m/${encodeURIComponent(name)}" aria-label="מסכת ${esc(name)}">
       <div class="pic"><img loading="lazy" src="${IMG(art, 420, 630)}" alt="">
-        ${s && name === nowMasechet ? '<span class="badge">משנה חדשה</span>' : `<span class="seder">${esc(sederOf[name])}</span>`}
+        ${s && days(s.last) <= 7 ? '<span class="badge">משנה חדשה</span>' : `<span class="seder">${esc(sederOf[name])}</span>`}
         <span class="pic-title">${esc(name)}<small>${sub}</small></span></div></a>`;
   };
   // iy === true — אריח המועד בעיון: רק שיעורי העיון שלו, ומוביל לדף העיון של המועד
@@ -302,8 +299,8 @@
   }
 
   // רקע דף הבית: בינתיים הצילום של הרב בשיעור (דניאל, 14.10). null = קיר הכריכות
-  // ביום — אותו צילום באור חם ובלי התקרה (כלי-קלוד/grade-rabbi-day.py); בלילה — הצילום המלא. applyTheme מחליף כשעוברים מצב.
-  const HERO_PHOTO = () => document.documentElement.dataset.theme === 'day' ? PHOTO('rabbi-day', 1200) : PHOTO('rabbi', 1600);
+  // ביום — הגרסה החתוכה (הרקע שלה נמס לתוך השמיים); בלילה — הצילום המלא. applyTheme מחליף כשעוברים מצב.
+  const HERO_PHOTO = () => document.documentElement.dataset.theme === 'day' ? PHOTO('rabbi-crop', 900) : PHOTO('rabbi', 1600);
   // דף הבית (דניאל, 22.11): בלי קוביות. כותרת, שם הרב, משפט אחד עם המספר, ומדף "עכשיו באתר": המשנה האחרונה ופרשת השבוע.
   // נבחר מתוך שלושה כיוונים בסטודיו (design-studio/projects/shiurim/DIRECTION.md). הכל במסך הראשון, הגלריה מציצה מתחת.
   // תגית כרטיס המשנה בראש דף הבית: "מסכת חדשה" רק במשנה הראשונה של מסכת שזה עתה התחילה; משם ואילך "המשנה היומית".
@@ -440,7 +437,7 @@
 
   function home() {
     const latestP = pItems.filter(i => !i.moed && !i.iyun).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
-    const latestM = newestOf(mItems);
+    const latestM = [...mItems].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.perek - a.perek || b.nums[0] - a.nums[0])[0];
     const fresh = items.filter(isNew).sort((a, b) => b.date.localeCompare(a.date) || (b.perek || 0) - (a.perek || 0) || (b.nums?.[0] || 0) - (a.nums?.[0] || 0));
     const cont = inProgress();
     const recorded = Object.values(masechet).sort((a, b) => b.last.localeCompare(a.last)).map(s => s.name);

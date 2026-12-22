@@ -214,7 +214,6 @@ body.has-bar .main{ padding-bottom: 156px; }
 .poster .pic::after{ content: ""; position: absolute; inset: 0; background: linear-gradient(to top, oklch(0 0 0 / 0.85) 4%, transparent 55%); }
 .poster .pic-title{ font-size: clamp(1.7rem, 2.2vw, 2.2rem); bottom: 14px; }
 .poster.is-empty .pic img{ filter: grayscale(1) brightness(0.45); }
-.poster .badge{ inset-inline: auto 10px; padding: 1px 8px; }
 .poster .seder{ position: absolute; top: 10px; inset-inline-end: 10px; z-index: 2; padding: 2px 8px; border-radius: 5px; background: oklch(0.13 0.01 60 / 0.72); font-size: var(--fs-small); font-weight: 600; color: oklch(0.95 0.008 85); box-shadow: 0 2px 8px oklch(0 0 0 / 0.24); }
 
 /* ריבוע (פרשה / מועד) */
@@ -937,10 +936,7 @@ body.building .top{ display: none; }
 :root[data-theme="day"] .tabs{ background: linear-gradient(to top, var(--bg) 60%, oklch(0.965 0.006 80 / 0.85)); }
 :root[data-theme="day"] .toast{ background: oklch(0.21 0.012 60); color: #fff; }
 :root[data-theme="day"] .lnk{ color: var(--text-2); }
-/* חצי הגלילה ביום: בלי מלבן לבן בצד השורה, רק עיגול מאחורי החץ */
-:root[data-theme="day"] .row-nav, :root[data-theme="day"] .row-nav:hover{ background: none; }
-:root[data-theme="day"] .row-nav .i{ box-sizing: content-box; padding: 5px; border-radius: 999px; background: oklch(0.95 0.018 82 / 0.86); box-shadow: 0 2px 10px oklch(0.25 0.03 60 / 0.22); }
-@media (hover: hover){ :root[data-theme="day"] .row-nav:hover .i{ background: oklch(0.99 0.008 85); } }
+:root[data-theme="day"] .row-nav{ background: oklch(0.993 0.003 85 / 0.7); }
 :root[data-theme="day"] .sq .pic{ box-shadow: 0 8px 20px oklch(0 0 0 / 0.15); }
 :root[data-theme="day"] .side-top, :root[data-theme="day"] .side-lib, :root[data-theme="day"] .main{ box-shadow: 0 0 0 1px var(--line); }
 :root[data-theme="day"] body{ background: oklch(0.93 0.008 80); }
@@ -985,25 +981,33 @@ body.building .top{ display: none; }
 .pagebg i.on{ opacity: 1; }
 
 
-/* ---------- דף הבית במצב יום (22.12): הצילום הוא הסצנה. ממלא את צד שמאל עד קצה הלוח, באור חם שנצבע מראש ב-img/rabbi-day.jpg,
-   ונמוג לשמיים רק בצד הכתב ולמטה. בלי מסגרת ובלי חיתוך עגול. ---------- */
-:root[data-theme="day"] .sys{ margin-top: -90px; min-height: 0; padding: 124px var(--gutter) 34px; display: block; overflow: clip; --accent: oklch(0.42 0.105 56); }
+/* ---------- דף הבית במצב יום: בהיר, בלי תיבה כהה — כותרת על הרקע, הרב בתמונה ממוסגרת ---------- */
+:root[data-theme="day"] .sys{ margin: 0; min-height: 0; padding: 18px var(--gutter) 34px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: center; overflow: visible; }
 :root[data-theme="day"] .sys::after{ display: none; }
-:root[data-theme="day"] .sys-in{ width: 55%; max-width: none; }
-:root[data-theme="day"] .sys-title{ text-shadow: 0 2px 24px oklch(1 0 0 / 0.6); }
-:root[data-theme="day"] .sys-sub{ text-shadow: 0 1px 14px oklch(1 0 0 / 0.7); color: var(--text); }
-:root[data-theme="day"] .sys-photo{ inset: 0 auto auto 0; width: 62%; height: 100%; object-position: 62% 0; z-index: -1; filter: none; clip-path: inset(0 2px 0 0);
-  --fx: linear-gradient(to right, transparent, #000 5%, #000 48%, rgb(0 0 0 / 0.78) 58%, rgb(0 0 0 / 0.3) 70%, rgb(0 0 0 / 0.08) 80%, transparent 90%);
-  --fy: linear-gradient(to bottom, #000 60%, rgb(0 0 0 / 0.74) 74%, rgb(0 0 0 / 0.24) 90%, transparent);
-  -webkit-mask-image: var(--fx), var(--fy); -webkit-mask-composite: source-in; mask-image: var(--fx), var(--fy); mask-composite: intersect; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
-@media (min-width: 761px) and (max-width: 1023px){ :root[data-theme="day"] .sys{ margin-top: -134px; padding-top: 168px; } }
-/* טלפון: הצילום ברוחב מלא מתחת לכפתורי הסינון, והכתב עולה על הקצה הנמוג שלו */
+:root[data-theme="day"] .sys-photo{ position: relative; inset: auto; grid-column: 2; grid-row: 1; width: 100%; height: auto; aspect-ratio: 4 / 4.4; border-radius: 22px; object-position: 30% 30%; filter: saturate(0.95) sepia(0.12) contrast(1.03); box-shadow: 0 30px 60px -20px oklch(0.25 0.04 240 / 0.45), 0 0 0 6px oklch(1 0 0 / 0.55); z-index: 0; }
+:root[data-theme="day"] .sys-in{ grid-column: 1; grid-row: 1; max-width: none; }
+:root[data-theme="day"] .sys-title{ text-shadow: 0 2px 24px oklch(1 0 0 / 0.9); }
+:root[data-theme="day"] .sys-sub{ text-shadow: 0 1px 14px oklch(1 0 0 / 0.95); color: var(--text); }
 @media (max-width: 760px){
-  :root[data-theme="day"] .sys{ margin-top: -64px; padding-top: 0; }
-  :root[data-theme="day"] .sys-in{ width: auto; }
-  :root[data-theme="day"] .sys-photo{ position: relative; inset: auto; display: block; width: calc(100% + 2 * var(--gutter)); height: auto; aspect-ratio: 16 / 13; margin: 0 calc(-1 * var(--gutter)) -11vw; object-position: 48% 0; clip-path: none;
-    --fx: linear-gradient(#000, #000); --fy: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.5) 12%, #000 26%, #000 60%, rgb(0 0 0 / 0.42) 78%, rgb(0 0 0 / 0.1) 91%, transparent); }
+  :root[data-theme="day"] .sys{ grid-template-columns: 1fr; padding-top: 6px; }
+  :root[data-theme="day"] .sys-photo{ grid-column: 1; grid-row: 1; aspect-ratio: 16 / 10; object-position: 38% 30%; }
+  :root[data-theme="day"] .sys-in{ grid-row: 2; }
 }
+:root[data-theme="day"] .sys-photo{ object-position: 50% 30%; filter: saturate(0.92) sepia(0.16) contrast(1.04) brightness(0.98); }
+@media (max-width: 760px){ :root[data-theme="day"] .sys-photo{ aspect-ratio: 16 / 11; object-position: 50% 25%; } }
+
+/* מצב יום: הצילום נמס לתוך השמיים — בלי מסגרת, שוליים רכים, הרב במרכז */
+:root[data-theme="day"] .sys-photo{ border-radius: 0; box-shadow: none; aspect-ratio: 1 / 1.05; object-position: 46% 40%;
+  -webkit-mask-image: radial-gradient(ellipse 52% 56% at 46% 44%, #000 38%, rgb(0 0 0 / 0.55) 58%, transparent 78%);
+          mask-image: radial-gradient(ellipse 52% 56% at 46% 44%, #000 38%, rgb(0 0 0 / 0.55) 58%, transparent 78%);
+  filter: saturate(0.9) sepia(0.1) contrast(1.06) brightness(1.02); }
+:root[data-theme="day"].blend .sys-photo{ mix-blend-mode: multiply; filter: saturate(0.85) contrast(1.12) brightness(1.08); }
+@media (max-width: 760px){ :root[data-theme="day"] .sys-photo{ aspect-ratio: 16 / 12; margin-bottom: -40px; } }
+/* כוונון: בלי קצה חתוך — דעיכה רכה לגמרי בתוך התמונה, והרב גדול יותר */
+:root[data-theme="day"] .sys-photo{ transform: scale(1.18); transform-origin: 46% 42%;
+  -webkit-mask-image: radial-gradient(ellipse 42% 46% at 46% 43%, #000 30%, rgb(0 0 0 / 0.6) 60%, transparent 100%);
+          mask-image: radial-gradient(ellipse 42% 46% at 46% 43%, #000 30%, rgb(0 0 0 / 0.6) 60%, transparent 100%); }
+:root[data-theme="day"] .sys{ overflow: clip; }
 /* טלפון: הרקע צריך להיראות — צעיף קל בלבד; כרטיסים ותפריט תחתון על נייר */
 @media (max-width: 1023px){
   :root[data-theme="day"]:not(.no-day-bg) body::after{ background: linear-gradient(to bottom, oklch(0.975 0.006 80 / 0.12), oklch(0.975 0.006 80 / 0.38) 55%, oklch(0.975 0.006 80 / 0.5)); }
@@ -1013,11 +1017,10 @@ body.building .top{ display: none; }
 }
 
 /* ---------- מצב יום — פחות לבן: רקע רווי יותר, בלי צעיף, כרטיסים שקופים-צבעוניים ---------- */
-:root[data-theme="day"]:not(.no-day-bg) .pagebg i{ filter: saturate(1.12) contrast(1.04) brightness(0.84) sepia(0.16); background-position: center top; } /* אור של שעת מנחה (22.12): "קצת מדי מאיר" */
+:root[data-theme="day"]:not(.no-day-bg) .pagebg i{ filter: saturate(1.45) contrast(1.06) brightness(0.96); background-position: center top; }
 :root[data-theme="day"]:not(.no-day-bg) .pagebg i.blur{ filter: blur(30px) saturate(1.45) brightness(0.86); }
 :root[data-theme="day"]:not(.no-day-bg) .main{ background: oklch(0.97 0.01 85 / 0.22); backdrop-filter: none; }
-:root[data-theme="day"]:not(.no-day-bg) :is(.side-top, .side-lib){ background: oklch(0.95 0.018 82 / 0.76); }
-@media (min-width: 1024px){ :root[data-theme="day"]:not(.no-day-bg) .top.is-solid{ background: oklch(0.95 0.018 82 / 0.86); backdrop-filter: blur(20px); } }
+:root[data-theme="day"]:not(.no-day-bg) :is(.side-top, .side-lib){ background: oklch(0.97 0.012 85 / 0.84); }
 :root[data-theme="day"]:not(.no-day-bg) .chip:not(.is-on), :root[data-theme="day"]:not(.no-day-bg) .theme-btn{ background: oklch(0.97 0.012 85 / 0.7); }
 :root[data-theme="day"]:not(.no-day-bg) .season:not(.is-on){ background: oklch(0.97 0.012 85 / 0.6); }
 @media (max-width: 1023px){
@@ -1757,6 +1760,7 @@ body.building .top{ display: none; }
 
 @media (max-width: 760px){
   :root[data-theme="day"] .sys{ padding-bottom: 16px; }
+  :root[data-theme="day"] .sys-photo{ aspect-ratio: 16 / 7.5; margin-bottom: -48px; object-position: 50% 28%; }
 }
 
 /* ==========================================================================
