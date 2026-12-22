@@ -38,16 +38,18 @@
   const href = id => '#/s/' + encodeURIComponent(id);
   const here = () => { try { const [, a, b] = location.hash.split('/'); return a === 's' ? decodeURIComponent(b) : null; } catch { return null; } };
   const saved = id => !!app.lists().find(l => l.fav)?.ids.includes(id);
-  const when = it => it.date ? app.rel(it.date) : it.year || '';
+  // לתצוגה בלבד: תשפ"ז (כך בנתונים) או תשפז (כך בשמות הקבצים) מוצג תשפ״ז. המזהים והנתונים עצמם לא משתנים
+  const he = s => (app?.gersh || String)(s ?? '').replace(/(^|[^א-ת])(תש[פצ])"?([א-ט])(?![א-ת"״])/g, '$1$2״$3').replace(/(^|[^א-ת])תש"([פצ])(?![א-ת])/g, '$1תש״$2');
+  const when = it => it.date ? app.rel(it.date) : name(it).includes(he(it.year)) ? '' : he(it.year); // בלי תאריך: השנה, אם היא לא כבר בשם
   const pic = (it, w, h) => esc(app.IMG(app.artOf(it), w, h));
-  const name = it => { const f = app.fullName(it).trim(), m = it.kind === 'm' && f.match(/^(.*) (\S+), (\S+)$/); return m ? `${m[1]} פרק ${m[2]}, משנה ${m[3]}` : f; };
+  const name = it => { const f = he(app.fullName(it)).trim(), m = it.kind === 'm' && f.match(/^(.*) (\S+), (\S+)$/); return m ? `${m[1]} פרק ${m[2]}, משנה ${m[3]}` : f; };
   let back = null; // נכנסנו מהנגן המלא: "חזור" מחזיר אליו
   let spot = null; // המקום ברשימה שממנו נכנסנו
   const scroller = () => (isMob() ? document.scrollingElement : $('#main'));
   function page(id) {
     const it = app.byId[id];
     return `<article class="ls" data-ls="${esc(id)}"><img class="ls-amb" src="${pic(it, 480, 480)}" alt="">
-      <a class="up-link" href="${app.seriesHref(it)}">${ic('back')}${back ? 'חזרה לנגן' : esc(it.kind === 'm' ? `מסכת ${it.masechet}` : it.iyun ? 'עיון' : app.seriesName(it))}</a>
+      <a class="up-link" href="${app.seriesHref(it)}">${ic('back')}${back ? 'חזרה לנגן' : esc(it.kind === 'm' ? `מסכת ${it.masechet}` : it.iyun ? (app.seriesHref(it) === '#/iyun' ? 'עיון' : `עיון · ${app.seriesName(it)}`) : app.seriesName(it))}</a>
       <header class="ls-hd"><img src="${pic(it, 240, 240)}" alt=""><div><h1>${esc(name(it))}</h1><span>${esc(when(it))}</span></div>
         <button type="button" class="yt-btn ls-go">להאזנה</button></header>
       <div class="ls-cm"></div></article>`;
@@ -60,6 +62,7 @@
       box.hidden = true;
       box.dataset.for = '';
       body.innerHTML = '';
+      $('.np-cm-head [data-cnt-n]', box)?.remove();
       btn?.setAttribute('aria-pressed', 'false');
       return;
     }
@@ -68,7 +71,10 @@
     btn?.setAttribute('aria-pressed', 'true');
     if (box.dataset.for !== id) {
       box.dataset.for = id;
-      C()?.mountComments(body, id);
+      $('.np-cm-head [data-cnt-n]', box)?.remove();
+      const n = C()?.count(id);
+      $('.np-cm-head h3', box)?.append(el(`<span data-cnt-n="${esc(id)}">${n ? ` (${n})` : ''}</span>`));
+      C()?.mountComments(body, id, { bare: true });
     }
   }
   function syncGo() {
@@ -208,7 +214,7 @@
       $('#npClose')?.addEventListener('click', () => setNpComments(false));
       window.addEventListener('resize', () => { if (isMob() && $('#np')?.classList.contains('comments-open')) setNpComments(false); });
     },
-    page, openComments, openMenu, act, href, ic, esc, el, name,
+    page, openComments, openMenu, act, href, ic, esc, el, name, he,
     onRoute() { shutMenu(); if (/^#\/(contact|inbox)/.test(location.hash)) hideInvite(); mount(); },
     joinedMail() { mark({ joined: true }); }, // ההזמנה נשארת פתוחה כדי להראות שההרשמה נקלטה
   };

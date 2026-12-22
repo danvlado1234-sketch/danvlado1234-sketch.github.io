@@ -51,7 +51,7 @@
     return productionConfig;
   }
 
-  const CHALLENGE_BLOCKED = 'אימות הטופס לא נטען. ייתכן שהרשת או הסינון חוסמים אותו. מה שכתבתם נשמר, ואפשר לנסות שוב או לפנות בווטסאפ.';
+  const CHALLENGE_BLOCKED = 'אימות הטופס לא נטען. ייתכן שהרשת או הסינון חוסמים אותו. מה שכתבתם נשמר, ואפשר לנסות שוב או לפנות בוואטסאפ.';
 
   function loadTurnstileScript() {
     if (window.turnstile) return Promise.resolve();
@@ -332,7 +332,7 @@
     return { kind: 'tel', value: international ? `+${digits}` : digits };
   }
 
-  // קישור שפותח מייל, ווטסאפ או חיוג לפונה עם הטקסט שנכתב. השליחה עצמה נעשית שם, ביד.
+  // קישור שפותח מייל, וואטסאפ או חיוג לפונה עם הטקסט שנכתב. השליחה עצמה נעשית שם, ביד.
   function makeContactLink(contact, subject, getText) {
     const channel = contactChannel(contact);
     if (!channel) return null;
@@ -349,7 +349,7 @@
       else link.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(channel.value)}&su=${subj}&body=${body}`;
       if (link.href.startsWith('https:')) link.target = '_blank';
     };
-    link.textContent = channel.kind === 'mail' ? 'פתיחת מייל לפונה' : channel.kind === 'whatsapp' ? 'פתיחת ווטסאפ לפונה' : 'חיוג לפונה';
+    link.textContent = channel.kind === 'mail' ? 'פתיחת מייל לפונה' : channel.kind === 'whatsapp' ? 'פתיחת וואטסאפ לפונה' : 'חיוג לפונה';
     link.addEventListener('click', update);
     update();
     return link;
@@ -360,7 +360,7 @@
   async function syncVisibleCommentBadges() {
     if (!app) return;
     showCounts(); // מה שכבר ידוע, עד שהשרת עונה
-    const mediaPaths = new Set([app.getNowId?.(), ...$$('[data-cmt-badge]').map((b) => b.dataset.cmtBadge), ...$$('[data-cnt]').map((b) => b.dataset.cnt)].filter(Boolean));
+    const mediaPaths = new Set([app.getNowId?.(), ...$$('[data-cmt-badge]').map((b) => b.dataset.cmtBadge), ...$$('[data-cnt]').map((b) => b.dataset.cnt), ...$$('[data-cnt-n]').map((b) => b.dataset.cntN)].filter(Boolean));
     if (!mediaPaths.size) return;
 
     const itemsPayload = [];
@@ -452,6 +452,7 @@
     const nowId = app?.getNowId?.();
     for (const badge of $$('[data-now-cmt-badge]')) set(badge, nowId ? count(nowId) : 0);
     for (const text of $$('[data-cnt]')) text.textContent = label(text.dataset.cnt);
+    for (const text of $$('[data-cnt-n]')) text.textContent = count(text.dataset.cntN) ? ` (${count(text.dataset.cntN)})` : '';
   }
 
   function ago(iso) {
@@ -497,7 +498,7 @@
     const liked = kept.get('shiurim.liked', []).includes(c.id), likes = Number(c.likes) || 0;
     const replyTag = sub && c.reply_to_name ? `<span class="yt-to">← ${esc(c.reply_to_name)}</span> ` : '';
     const acts = c.mine
-      ? '<p class="yt-own"><span class="yt-pend">ממתינה לאישור</span><span>מוצג רק לכם עד לאישור קצר.</span></p>'
+      ? '<p class="yt-own"><span class="yt-pend">ממתינה לאישור</span><span>מוצגת רק לכם עד לאישור קצר.</span></p>'
       : `<div class="yt-acts">
           ${c.likes === undefined ? '' : `<button type="button" data-like="${esc(c.id)}" aria-pressed="${liked}" aria-label="יישר כוח${likes ? `, ${likes}` : ''}">${ic('like')}<span>${likes || ''}</span></button>`}
           <button type="button" data-re="${esc(rootId)}" data-re-id="${esc(c.id)}" data-to="${esc(c.display_name)}">להשיב</button></div>`;
@@ -551,6 +552,7 @@
     if (sortBar) {
       const hasAny = count(id) > 1 || items.length > 1 || sort !== 'new';
       sortBar.hidden = !hasAny;
+      sortBar.parentElement.hidden = !hasAny && !$('h2', sortBar.parentElement);
       for (const b of $$('[data-sort]', sortBar)) b.setAttribute('aria-pressed', String(b.dataset.sort === sort));
     }
     const old = new Map($$('.yt-th', list).map((node) => [node.dataset.th, node]));
@@ -573,7 +575,7 @@
     });
     if (state.error) nodes.push(el(`<div class="yt-none" role="alert"><p>${esc(state.error)}</p><button type="button" class="yt-btn is-soft" data-again>לנסות שוב</button></div>`));
     else if (!state.items) nodes.push(el('<p class="yt-none" role="status">טוען תגובות…</p>'));
-    else if (!items.length) nodes.push(el(`<p class="yt-none">${sort === 'rabbi' ? 'עוד אין תשובת רב על השיעור הזה.' : 'עוד אין תגובות על השיעור הזה. אפשר להיות הראשונים.'}</p>`));
+    else if (!items.length) nodes.push(el(`<p class="yt-none">${sort === 'rabbi' ? 'עוד אין תשובה של הרב בשיעור הזה.' : 'עוד אין תגובות על השיעור הזה. אפשר להיות הראשונים.'}</p>`));
     else if (state.next) nodes.push(el(`<button type="button" class="yt-btn is-soft yt-more" data-older${state.more ? ' disabled' : ''}>${state.more ? 'טוען…' : 'תגובות קודמות'}</button>`));
     const now = [...list.children];
     if (now.length === nodes.length && now.every((node, i) => node === nodes[i])) { seek(id, list); return; }
@@ -994,10 +996,10 @@
     const card = el(`<aside class="yt-nudge" role="status">
       <div class="yt-nudge-ic" aria-hidden="true">${ic(canAskPush ? 'bell' : 'check')}</div>
       <div class="yt-nudge-b">
-        <p>${canAskPush ? 'התגובה נשלחה וממתינה לאישור קצר. רוצה התראה כשיאשרו או יענו לך?' : 'התגובה נשלחה וממתינה לאישור קצר. אפשר לעקוב אחריה או לבטל אותה מהתיבה האישית.'}</p>
+        <p>${canAskPush ? 'התגובה נשלחה וממתינה לאישור קצר. רוצים לקבל התראה כשהיא תאושר או כשיענו לכם?' : 'התגובה נשלחה וממתינה לאישור קצר. אפשר לעקוב אחריה או לבטל אותה באזור האישי.'}</p>
         <div class="yt-nudge-acts">
           ${canAskPush ? '<button type="button" class="yt-btn is-main" data-nudge-push>הפעלת התראות</button>' : ''}
-          <a class="yt-btn is-soft" href="#/inbox">לתיבה האישית</a>
+          <a class="yt-btn is-soft" href="#/inbox">לאזור האישי</a>
         </div>
       </div>
       <button type="button" class="yt-nudge-x" aria-label="סגירה">${ic('x')}</button>
@@ -1020,11 +1022,12 @@
     slot.replaceChildren(card);
   }
 
-  function mountComments(host, id) {
+  // bare: בחלונית שבנגן המלא הכותרת "תגובות" כבר נמצאת בראש החלונית, והמספר מוצג לידה
+  function mountComments(host, id, { bare = false } = {}) {
     closeCommentMenu();
     const box = el(`<section class="yt" data-for="${esc(id)}" aria-label="תגובות על השיעור">
       <header class="yt-h">
-        <h2 data-cnt="${esc(id)}">${label(id)}</h2>
+        ${bare ? '' : `<h2 data-cnt="${esc(id)}">${label(id)}</h2>`}
         <div class="yt-sorts" role="group" aria-label="מיון תגובות" hidden>
           <button type="button" data-sort="top" aria-pressed="false">הכי מועילות</button>
           <button type="button" data-sort="new" aria-pressed="true">החדשות</button>
@@ -1235,8 +1238,8 @@
       box.innerHTML = `<div class="ct-prof-row">
         <div class="ct-prof-av">${face(guestName, true)}</div>
         <div class="ct-prof-id">
-          <div class="ct-prof-name"><h2>${guestName ? `שלום, ${esc(guestName)}` : 'האזור האישי שלך'}</h2></div>
-          <p class="ct-prof-sub">התגובות והפניות שלך נשמרות בדפדפן הזה. אפשר להתחבר עם Google כדי לסנכרן הכול בכל מכשיר.</p>
+          <div class="ct-prof-name"><h2>${guestName ? `שלום, ${esc(guestName)}` : 'נכנסתם כאורחים'}</h2></div>
+          <p class="ct-prof-sub">התגובות והפניות שלכם נשמרות בדפדפן הזה. אפשר להתחבר עם Google כדי לראות אותן בכל מכשיר.</p>
         </div>
         <div class="ct-g" hidden></div>
       </div><p class="yt-err" role="alert" hidden></p>`;
@@ -1301,7 +1304,7 @@
       <p class="ct-tk-msg" dir="auto">${esc(wrote)}</p>
       ${answered
         ? `<div class="ct-tk-ans"><header><span class="ct-tk-team">${ic('check')}צוות האתר</span><small><time datetime="${esc(item.replied_at)}">${esc(ago(item.replied_at))}</time></small></header><p dir="auto">${esc(item.reply_body)}</p></div>`
-        : '<p class="ct-tk-wait"><i aria-hidden="true"></i>ממתין למענה מצוות האתר. כשנענה תקבלו עדכון כאן ובפעמון.</p>'}
+        : '<p class="ct-tk-wait"><i aria-hidden="true"></i>הפנייה ממתינה למענה מצוות האתר. כשנענה, התשובה תופיע כאן וגם ב"עדכונים".</p>'}
     </article>`;
   }
 
@@ -1325,11 +1328,10 @@
       <section class="ct-profile" aria-label="הפרופיל האישי">
         <div class="ct-u"></div>
         <div class="inb-info" hidden></div>
-        <div class="ct-stats">
+        <div class="ct-stats" hidden>
           <button type="button" class="ct-stat is-upd" data-ctab="updates"><b data-st-upd>0</b><span>עדכונים</span></button>
           <button type="button" class="ct-stat" data-ctab="comments"><b data-st-cmt>0</b><span>תגובות</span></button>
           <button type="button" class="ct-stat is-ok" data-go-tickets="all"><b data-st-tkt>0</b><span>פניות</span></button>
-          <button type="button" class="ct-new-pill" data-go-new>${ic('plus')}<span>פנייה חדשה</span></button>
         </div>
       </section>
 
@@ -1366,7 +1368,6 @@
             </div>
             <div class="ct-tbar-acts">
               <button type="button" class="inb-clear" data-clear-view="tickets" title="מסיר את ההיסטוריה מהתצוגה כאן בלבד. הפניות שמורות אצל הצוות" hidden>${ic('trash')}<span>מחיקת היסטוריה</span></button>
-              <button type="button" class="yt-btn is-main ct-new-btn" data-go-new>${ic('plus')}<span>פנייה חדשה</span></button>
             </div>
           </div>
           <div class="ct-tk-body" aria-live="polite"><p class="inb-none" role="status">טוען פניות…</p></div>
@@ -1460,9 +1461,14 @@
       const tktN = hubData.mine.tickets.length;
       const ansN = hubData.mine.tickets.filter((x) => Boolean(x.reply_body)).length;
       const openN = tktN - ansN;
-      $('[data-st-upd]', page).textContent = String(updN);
-      $('[data-st-cmt]', page).textContent = String(cmtN);
-      $('[data-st-tkt]', page).textContent = String(tktN);
+      // אין עדיין כלום: שלושה אפסים לא אומרים דבר למי שנכנס בפעם הראשונה, והשורה לא מוצגת
+      $('.ct-stats', page).hidden = !(updN || cmtN || tktN);
+      for (const [key, n, one, many] of [['upd', updN, 'עדכון', 'עדכונים'], ['cmt', cmtN, 'תגובה', 'תגובות'], ['tkt', tktN, 'פנייה', 'פניות']]) {
+        const num = $(`[data-st-${key}]`, page);
+        num.textContent = String(n);
+        num.nextElementSibling.textContent = n === 1 ? one : many;
+        num.closest('.ct-stat').classList.toggle('is-zero', n === 0);
+      }
       $('.ct-stat.is-upd', page).classList.toggle('has-unread', unreadUpdates > 0);
       const bUpd = $('[data-b-upd]', page), bCmt = $('[data-b-cmt]', page), bTkt = $('[data-b-tkt]', page);
       bUpd.textContent = String(unreadUpdates > 0 ? unreadUpdates : updN);
@@ -1506,7 +1512,7 @@
         updBody.innerHTML = `<div class="ct-empty">
           <span class="ct-empty-ic" aria-hidden="true">${ic('bell')}</span>
           <h3>עוד אין כאן עדכונים</h3>
-          <p>כשיענו לתגובה שלך, כשתגובה שלך תאושר או כשנענה לפנייה, זה יופיע כאן.</p>
+          <p>כשיענו לתגובה שלכם, כשתגובה שלכם תאושר או כשנענה לפנייה, זה יופיע כאן.</p>
         </div>`;
         return;
       }
@@ -1542,7 +1548,7 @@
         }
         cmtBody.innerHTML = `<div class="ct-empty">
           <span class="ct-empty-ic" aria-hidden="true">${ic('chat')}</span>
-          <h3>עוד לא כתבת תגובות</h3>
+          <h3>עוד לא כתבתם תגובות</h3>
           <p>בכל שיעור אפשר ללחוץ על "תגובות" כדי לשאול שאלה או להשתתף בדיון, והכול יישמר כאן.</p>
         </div>`;
         return;
@@ -1571,7 +1577,7 @@
         tkBody.innerHTML = `<div class="ct-empty">
           <span class="ct-empty-ic" aria-hidden="true">${ic('mail')}</span>
           <h3>עוד לא נשלחו פניות</h3>
-          <p>יש שאלה, הצעה או תקלה בשיעור? אפשר לכתוב לנו ותשובת הצוות תופיע כאן בצורה מסודרת.</p>
+          <p>יש שאלה, הצעה או תקלה בשיעור? אפשר לכתוב לנו, ותשובת הצוות תופיע כאן.</p>
           <button type="button" class="yt-btn is-main" data-go-new>${ic('plus')}<span>כתיבת פנייה ראשונה</span></button>
         </div>`;
         return;
@@ -1754,7 +1760,7 @@
             <b>הפנייה נשלחה בהצלחה</b>
             <p>${wasNoReply ? 'קיבלנו, תודה שכתבתם.' : 'כשתהיה תשובה היא תופיע בלשונית "פניות" וגם ב"עדכונים".'}</p>
             <div class="ct-done-acts">
-              ${wasNoReply ? '' : '<button type="button" class="yt-btn is-main" data-go-tickets="all">צפייה בהפניות שלי</button>'}
+              ${wasNoReply ? '' : '<button type="button" class="yt-btn is-main" data-go-tickets="all">צפייה בפניות שלי</button>'}
               <button type="button" class="yt-btn is-quiet" data-close-done>פנייה נוספת</button>
             </div>
           </div>`;
@@ -1765,7 +1771,7 @@
         refreshAdminBadge();
       } catch (err) {
         if (err.status === 401 && !account) renderAccount(user, switched, { profile: true });
-        if (form.isConnected) say(error, withSaved(err)); else app?.toast?.('הפנייה לא נשלחה. הטקסט שמור בדף יצירת קשר.');
+        if (form.isConnected) say(error, withSaved(err)); else app?.toast?.('הפנייה לא נשלחה. הטקסט שמור באזור האישי.');
       } finally {
         send.disabled = false;
         send.textContent = 'שליחת הפנייה';
@@ -2109,13 +2115,14 @@
   function adminTopic(x) {
     if (x.kind === 't') return x.topic === 'question' ? 'שאלה' : x.category === 'improvement' ? 'הצעה לשיפור' : 'דיווח על תקלה';
     const it = adminLesson(x);
-    return (it && app.fullName?.(it)) || x.lesson_title || 'שיעור';
+    return window.ShiurimLesson.he((it && app.fullName?.(it)) || x.lesson_title || 'שיעור');
   }
 
   function adminVisible() {
-    const q = admQuery.value.trim().toLowerCase();
+    const flat = (s) => String(s).toLowerCase().replace(/["'״׳]/g, ''); // תשפז ותשפ״ז הם אותו חיפוש
+    const q = flat(admQuery.value.trim());
     const list = (adminItems || []).filter(isAdminRow).filter((x) => (q
-      ? [adminName(x), x.body, x.reply_body, adminTopic(x), x.contact, x.contact_if_provided, x.account_email, x.reference].filter(Boolean).join(' ').toLowerCase().includes(q)
+      ? [adminName(x), x.body, x.reply_body, adminTopic(x), x.contact, x.contact_if_provided, x.account_email, x.reference].filter(Boolean).map(flat).join(' ').includes(q)
       : adminGroup(x) === adminView && ADMIN_KINDS[adminKind][1](x)));
     return adminPrefs().oldFirst ? list.reverse() : list;
   }
@@ -2331,7 +2338,7 @@
     if (x.no_reply && !x.reply_body) return ['info', 'כתבו שלא צריך לחזור אליהם.'];
     if (x.account_id && !x.reply_seen_at) return x.reply_body ? ['clock', 'התשובה מחכה בחשבון שלהם באתר. עוד לא ראו אותה.'] : ['info', 'התשובה תופיע בחשבון שלהם באתר, בכל מכשיר.'];
     if (x.reply_body && x.reply_seen_at) return ['check', 'ראו את התשובה באתר.'];
-    if (x.site_reply) return x.reply_body ? ['clock', 'התשובה מחכה באתר, תחת "הפניות שלי". עוד לא ראו אותה.'] : ['info', 'התשובה תופיע אצלם באתר, תחת "הפניות שלי".'];
+    if (x.site_reply) return x.reply_body ? ['clock', 'התשובה מחכה להם באזור האישי באתר. עוד לא ראו אותה.'] : ['info', 'התשובה תופיע אצלם באתר, באזור האישי.'];
     return ['info', contactChannel(x.contact) ? 'התשובה לא תופיע אצלם באתר. אפשר לחזור ישירות, לפי הפרטים.' : 'לא השאירו פרטים, והתשובה לא תופיע אצלם באתר.', true];
   }
 
@@ -2351,13 +2358,15 @@
     if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
   }
 
+  // חיפוש שלא מצא כלום: לא משאירים לידו שיחה פתוחה שאינה ברשימה
+  const adminNoMatch = () => Boolean(admQuery.value.trim()) && Boolean(adminItems) && !adminVisible().length;
   function renderAdminConv() {
-    const x = adminFind(adminCur);
+    const x = adminNoMatch() ? null : adminFind(adminCur);
     const isRabbi = getCurrentRole() === 'rabbi';
     if (!x) {
       adminConvSig = '';
-      const clear = adminItems && adminView === 'wait' && !adminVisible().length;
-      admConv.replaceChildren(adminItems ? adminEmpty(clear ? 'הכול טופל' : 'בחרו תגובה מהרשימה', clear ? (isRabbi ? 'אין תגובות שמחכות.' : 'אין תגובות או פניות שמחכות.') : '') : '');
+      // רשימה ריקה כבר אומרת בעצמה "הכול טופל" (או שאין כאן כלום); כאן רק רמז שקט, בלי לחזור עליה
+      admConv.replaceChildren(!adminItems ? '' : adminVisible().length ? adminEmpty('בחרו תגובה מהרשימה', '') : adminEmpty('', 'כאן תוצג השיחה.'));
       return;
     }
     const thread = x.kind === 'c' ? adminThread(x) : [];
@@ -2509,7 +2518,7 @@
     if (contact) {
       const kind = contact.dataset.contactLink;
       contact.className = 'adm-btn sec';
-      contact.replaceChildren(makeSvgIcon(kind === 'mail' ? 'mail' : 'message'), kind === 'mail' ? 'במייל' : kind === 'whatsapp' ? 'בווטסאפ' : 'חיוג');
+      contact.replaceChildren(makeSvgIcon(kind === 'mail' ? 'mail' : 'message'), kind === 'mail' ? 'במייל' : kind === 'whatsapp' ? 'בוואטסאפ' : 'חיוג');
     }
     host.replaceChildren(...[
       pri && h('button', { type: 'button', class: `adm-btn ${pri[2] ? 'calm' : 'pri'}`, 'data-adm-primary': '', disabled: Boolean(pri[3]), onclick: pri[1] }, pri[0]),
@@ -2860,7 +2869,7 @@
         throw err;
       }
       adminPushOn = true;
-      showAdminToast('התראות ניהול הופעלו במכשיר הזה', '', null, 4000);
+      showAdminToast('התראות הניהול הופעלו במכשיר הזה', '', null, 4000);
     } catch (e) {
       showAdminToast(e.status ? e.message : e.message?.match(/[א-ת]/) ? e.message : 'לא הצלחנו להפעיל התראות בדפדפן הזה.', '', null, 6000);
     }
@@ -2884,7 +2893,7 @@
   }
   $('#adminSearchBtn')?.addEventListener('click', () => setAdminSearch(admSearch.hidden));
   $('#adminSearchClose')?.addEventListener('click', () => setAdminSearch(false));
-  admQuery?.addEventListener('input', () => renderAdminList());
+  admQuery?.addEventListener('input', () => { renderAdminList(); renderAdminConv(); });
   adminLayer?.addEventListener('click', (e) => {
     if (!admMenu.hidden && e.target.isConnected && !admMenu.contains(e.target) && !adminMenuBtn?.contains(e.target)) closeAdminMenu();
   });
@@ -2995,8 +3004,8 @@
 
   installSheetGesture(feedback, closeMailConfirm);
 
-  // ---------- 4ב. התיבה האישית (דניאל, 18.12.2026, מ-239) ----------
-  // מה מגיע לתיבה: תשובה לתגובה שלכם, תגובה שלכם שאושרה, ותשובה לפנייה שלכם. פעמון ליד "יצירת קשר" מראה כמה חדשות יש.
+  // ---------- 4ב. האזור האישי (דניאל, 18.12.2026, מ-239) ----------
+  // מה מגיע לתיבה: תשובה לתגובה שלכם, תגובה שלכם שאושרה, ותשובה לפנייה שלכם. המונה על כפתור הפרופיל מראה כמה חדשות יש.
   // מי שלא נכנס לחשבון מזוהה במפתח אקראי שנוצר כשכותבים בפעם הראשונה; השרת שומר רק טביעה שלו.
   const INBOX_KEY = 'shiurim.inboxKey';
   function inboxKey(create) {
@@ -3040,7 +3049,7 @@
         const told = new Set(kept.get('shiurim.inboxTold', []));
         const fresh = items.filter((x) => x.unread && !told.has(x.key));
         if (fresh.length) {
-          app?.toast?.(fresh.length === 1 ? inboxTitle(fresh[0]) : `יש לכם ${fresh.length} הודעות חדשות בתיבה`);
+          app?.toast?.(fresh.length === 1 ? inboxTitle(fresh[0]) : `יש לכם ${fresh.length} עדכונים חדשים באזור האישי`);
           kept.set('shiurim.inboxTold', [...fresh.map((x) => x.key), ...told].slice(0, 80));
         }
       } catch {
@@ -3185,7 +3194,7 @@
 
   function inboxRow(x) {
     const it = x.media_path && app?.byId?.[x.media_path];
-    const where = x.kind === 'ticket' ? 'יצירת קשר' : it ? window.ShiurimLesson.name(it) : '';
+    const where = x.kind === 'ticket' ? 'פנייה לצוות האתר' : it ? window.ShiurimLesson.name(it) : '';
     const text = x.kind === 'approved' ? '' : `<span class="inb-t" dir="auto">${esc(x.body)}</span>`;
     const quote = x.kind === 'approved' ? x.body : x.context;
     const tone = x.kind === 'reply' && x.role === 'rabbi' ? 'is-rabbi' : x.kind === 'approved' ? 'is-ok' : x.kind === 'ticket' ? 'is-tkt' : 'is-re';
@@ -3214,7 +3223,7 @@
     const rm = `<button type="button" class="inb-rm" data-hide-scope="comments" data-hide-key="${esc(c.id)}" aria-label="הסרת התגובה מהתצוגה" title="הסרה מהתצוגה (לא מוחק מהאתר)">${ic('x')}</button>`;
     if (pending) {
       return `<li class="inb-i is-hist has-acts" data-hc="${esc(c.id)}"><div><span class="inb-ic is-wait" aria-hidden="true">${ic('chat')}</span>${body}</div>${rm}
-        <div class="inb-hacts">${it ? `<a class="yt-btn is-quiet" href="${esc(window.ShiurimLesson.href(c.media_path))}">לשיעור</a>` : ''}<button type="button" class="yt-btn is-quiet is-danger" data-del-pending="${esc(c.id)}" data-media="${esc(c.media_path || '')}">ביטול ומחיקה אמיתית</button></div></li>`;
+        <div class="inb-hacts">${it ? `<a class="yt-btn is-quiet" href="${esc(window.ShiurimLesson.href(c.media_path))}">לשיעור</a>` : ''}<button type="button" class="yt-btn is-quiet is-danger" data-del-pending="${esc(c.id)}" data-media="${esc(c.media_path || '')}">ביטול ומחיקת התגובה</button></div></li>`;
     }
     if (!it) return `<li class="inb-i is-hist"><div><span class="inb-ic is-ok" aria-hidden="true">${ic('chat')}</span>${body}</div>${rm}</li>`;
     return `<li class="inb-i is-hist"><a href="${esc(window.ShiurimLesson.href(c.media_path))}" data-seek="${esc(c.id)}" data-root="${esc(c.root_id || '')}" data-media="${esc(c.media_path)}"><span class="inb-ic is-ok" aria-hidden="true">${ic('chat')}</span>${body}</a>${rm}</li>`;

@@ -3,7 +3,7 @@
  *
  *  מה נאסף: כניסות וביקורים (זמן התחלה, משך, זמן פעיל על המסך), דפים שנצפו, האזנות לשיעורים
  *  (כמה נשמע בפועל, עד איפה, מהירות, האם הושלם), הורדות, פתיחת סיכומים, שיתופים, חיפושים,
- *  התקנת האפליקציה, תגובות, מכשיר/דפדפן/מסך, ומאיפה הגיעו (גוגל, ווטסאפ, מייל...).
+ *  התקנת האפליקציה, תגובות, מכשיר/דפדפן/מסך, ומאיפה הגיעו (גוגל, וואטסאפ, מייל...).
  *  מה לא נאסף: שם, טלפון, מייל, כתובת IP. המבקר מזוהה במזהה אקראי שנשמר רק בדפדפן שלו.
  *
  *  כדי שהביקורים שלך לא ייספרו: לפתוח פעם אחת בכל מכשיר  https://vladomirsky.com/?no_track=1
@@ -199,7 +199,11 @@
     if (!it) return { i: id || null };
     const k = it.kind === 'm' ? 'mishna' : it.iyun ? 'iyun' : it.moed ? 'moed' : 'parasha';
     let ti = null, se = null;
-    try { ti = A.fullName(it); se = A.seriesName(it); } catch {}
+    // השם נבנה מהנתונים עצמם (תשפ"ז) ולא מהשם שמוצג באתר (תשפ״ז), כדי שיתאים לכותרות שכבר נשמרו
+    try {
+      se = A.seriesName(it);
+      ti = it.kind === 'm' ? A.fullName(it) : it.iyun ? `${se}: ${it.iyun}` : `${se} ${[it.year, it.tag].filter(Boolean).join(' · ')}`;
+    } catch {}
     return { i: id, k, ti, se };
   }
   const nowInfo = () => info(A && A.getNowId && A.getNowId());
@@ -262,6 +266,13 @@
   }
 
   // ---------- לחיצות ----------
+  // המצב של מתג אחרי הלחיצה. התור מצויר מחדש בכל שינוי, ואז הכפתור שנלחץ כבר לא בדף ומחזיק את המצב הישן: קוראים את זה שבא במקומו
+  function switched(btn, sel, done) {
+    setTimeout(() => {
+      const b = btn.isConnected ? btn : document.querySelector(sel) || btn;
+      done((b.getAttribute('aria-checked') ?? b.getAttribute('aria-pressed')) === 'true' ? 1 : 0);
+    }, 0);
+  }
   window.addEventListener('click', e => {
     lastInput = Date.now();
     const t = e.target && e.target.closest ? e.target : null;
@@ -272,11 +283,14 @@
     if (mi) {
       const k = mi.dataset.k, id = c('.mn').dataset.mn;
       const map = { next: 'queue_add', queue: 'queue_add', save: 'favorite', cm: 'comments_open', share: 'share', dl: 'download', pdf: 'pdf_open' };
+      if (k === 'save' && mi.classList.contains('is-set')) return; // הסרה מהשמורים אינה שמירה
       if (map[k]) track(map[k], Object.assign(info(id), { l: k }));
       return;
     }
-    const cm = c('[data-comments]'); if (cm) { track('comments_open', info(cm.dataset.comments || (A && A.getNowId()))); return; }
-    if (c('[data-feedback]')) { track('comments_open', nowInfo()); return; }
+    // אותו כפתור גם סוגר את חלונית התגובות שבנגן. הקוד הזה רץ לפני הלחיצה עצמה, ולכן חלונית פתוחה פירושה סגירה
+    const closes = id => !!document.querySelector('#np.comments-open') && (document.querySelector('#npComments') || {dataset: {}}).dataset.for === id;
+    const cm = c('[data-comments]') || c('[data-feedback]');
+    if (cm) { const id = cm.dataset.comments || (A && A.getNowId()); if (!closes(id)) track('comments_open', info(id)); return; }
     if (c('#npDownload') || c('#dock [data-act=download]')) { track('download', nowInfo()); return; }
     if (c('#npShare')) { track('share', nowInfo()); return; }
     if (c('#npTextBtn') || c('#dock [data-act=study]') || c('.np-tabs [data-pane=text]')) { track('text_open', nowInfo()); return; }
@@ -289,24 +303,32 @@
     if (c('[data-ctab="new"]') || c('[data-go-new]')) { track('contact_open'); return; }
     if (c('#barSpeed') || c('#npSpeed')) { setTimeout(() => track('speed_change', Object.assign(nowInfo(), { n: A && A.audio ? A.audio.playbackRate : null })), 50); return; }
     const ct = c('#npCont') || c('[data-cont]');
-    if (ct) { setTimeout(() => { const on = ct.getAttribute('aria-pressed') === 'true' || ct.getAttribute('aria-checked') === 'true'; track('cont_on', { n: on ? 1 : 0 }); }, 0); return; }
+    if (ct) { switched(ct, ct.id ? '#npCont' : '[data-cont]', n => track('cont_on', { n })); return; }
     const lp = c('[data-loop]');
-    if (lp) { setTimeout(() => { const on = lp.getAttribute('aria-pressed') === 'true'; track('loop_on', Object.assign(nowInfo(), { n: on ? 1 : 0 })); }, 0); return; }
+    if (lp) { switched(lp, '[data-loop]', n => track('loop_on', Object.assign(nowInfo(), { n }))); return; }
     if (c('#themeBtn')) { setTimeout(() => track('theme_change', { l: document.documentElement.dataset.theme || '' }), 0); return; }
     const out = c('a[href^="http"]');
     if (out) { try { const u = new URL(out.href); if (u.host !== location.host) track('outbound', { l: u.host }); } catch {} }
   }, true);
 
   // ---------- חיפוש ----------
+  // מספר התוצאות: app.js כותב אותו ב-data-count על #res. בלי המאפיין סופרים את השורות עצמן, לא את המעטפת שמסביבן
+  function resultCount() {
+    const box = document.querySelector('#res');
+    if (!box) return null;
+    const n = parseInt(box.dataset.count, 10);
+    return Number.isFinite(n) ? n : box.querySelectorAll('.res').length;
+  }
   let searchT = null, lastSearch = '';
   document.addEventListener('input', e => {
     if (!e.target || e.target.id !== 'q') return;
     clearTimeout(searchT);
     const v = String(e.target.value || '').trim();
+    let results = null;
+    setTimeout(() => { results = resultCount(); }, 0); // מיד אחרי הציור: עד שהחיפוש נשלח אולי כבר עברו לדף אחר
     searchT = setTimeout(() => {
       if (v.length < 2 || v === lastSearch) return;
       lastSearch = v;
-      const results = document.querySelectorAll('#res > *').length;
       track('search', { l: v.slice(0, 120), n: results });
     }, 1500);
   }, true);

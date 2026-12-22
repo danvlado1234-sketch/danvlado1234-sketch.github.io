@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>שיעורי הרה"ג רבי יצחק ולדומירסקי שליט"א</title>
-<meta name="description" content="שיעורי תורה מפי הרה&quot;ג רבי יצחק ולדומירסקי שליט&quot;א. שיעורי משנה יומיים לפי סדר, מסכת, פרק ומשנה, ושיעורי פרשת שבוע ומועדים.">
+<title>שיעורי הרה״ג רבי יצחק ולדומירסקי שליט״א</title>
+<meta name="description" content="שיעורי תורה מפי הרה״ג רבי יצחק ולדומירסקי שליט״א. שיעורי משנה יומיים לפי סדר, מסכת, פרק ומשנה, ושיעורי פרשת שבוע ומועדים.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="he_IL">
-<meta property="og:site_name" content='שיעורי הרה"ג רבי יצחק ולדומירסקי שליט"א'>
-<meta property="og:title" content='שיעורי הרה"ג רבי יצחק ולדומירסקי שליט"א'>
+<meta property="og:site_name" content="שיעורי הרה״ג רבי יצחק ולדומירסקי שליט״א">
+<meta property="og:title" content="שיעורי הרה״ג רבי יצחק ולדומירסקי שליט״א">
 <meta property="og:description" content="שיעורי משנה יומיים ושיעורי פרשת שבוע ומועדים.">
 <link rel="canonical" href="https://vladomirsky.com/">
 <meta property="og:url" content="https://vladomirsky.com/">
@@ -38,10 +38,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261221g">
+<link rel="stylesheet" href="style.css?v=20261222a">
 <!-- live.js מתחיל להוריד את רשימות השיעורים במקביל לדף; app.js יורד מראש ורץ כשהן מוכנות -->
-<script src="live.js?v=20261221g" async></script>
-<link rel="preload" as="script" href="app.js?v=20261221g">
+<script src="live.js?v=20261222a" async></script>
+<link rel="preload" as="script" href="app.js?v=20261222a">
 <link rel="preconnect" href="https://shiurim-community.danvlado.workers.dev" crossorigin="use-credentials">
 </head>
 <body>
@@ -59,7 +59,7 @@
     <div class="side-lib">
       <div class="side-lib-head"><svg class="i"><use href="#i-library"/></svg><span>הספרייה</span></div>
       <div class="side-chips" role="tablist">
-        <button class="chip is-on" data-lib="all">הכל</button>
+        <button class="chip is-on" data-lib="all">הכול</button>
         <button class="chip" data-lib="m">משנה</button>
         <button class="chip" data-lib="p">פרשה ומועדים</button>
       </div>
@@ -72,7 +72,7 @@
       <span class="bsd">בס״ד</span>
       <a class="brand brand-mob" href="#/"><span class="brand-word">שיעורי הרב</span><span class="brand-sub">ולדומירסקי</span></a>
       <div class="top-chips" id="topChips">
-        <button class="chip is-on" data-f="all">הכל</button>
+        <button class="chip is-on" data-f="all">הכול</button>
         <button class="chip" data-f="m">משנה</button>
         <button class="chip" data-f="p">פרשת השבוע</button>
         <button class="chip" data-f="h">מועדים</button>
@@ -106,7 +106,7 @@
         <div class="dock-ctl" dir="ltr">
           <button class="ib" id="dockPrev" aria-label="השיעור הקודם"><svg class="i"><use href="#i-prev-track"/></svg></button>
           <button class="ib mid" id="dockBack" aria-label="15 שניות אחורה"><svg class="i"><use href="#i-back15"/></svg></button>
-          <button class="np-play" id="dockPlay" aria-label="נגן"><svg class="i"><use href="#i-play"/></svg></button>
+          <button class="np-play" id="dockPlay" aria-label="האזנה"><svg class="i"><use href="#i-play"/></svg></button>
           <button class="ib mid" id="dockFwd" aria-label="15 שניות קדימה"><svg class="i"><use href="#i-fwd15"/></svg></button>
           <button class="ib" id="dockNext" aria-label="השיעור הבא"><svg class="i"><use href="#i-next-track"/></svg></button>
         </div>
@@ -136,7 +136,7 @@
 <!-- נגן תחתון: מחשב — סרגל מלא; נייד — נגן מוקטן. ציר הזמן משמאל לימין (כמו בכל נגן) -->
 <div class="bar" id="bar" hidden>
   <div class="bar-prog" dir="ltr"><i id="barProg"></i></div>
-  <button class="bar-now" id="barOpen" aria-label="פתח את הנגן">
+  <button class="bar-now" id="barOpen" aria-label="פתיחת הנגן">
     <span class="bar-art" id="barArt"></span>
     <span class="bar-txt"><b id="barTitle"></b><span id="barSub"></span></span>
   </button>
@@ -144,7 +144,7 @@
     <div class="bar-btns">
       <button class="ib hide-mob" id="barPrev" aria-label="השיעור הקודם"><svg class="i"><use href="#i-prev-track"/></svg></button>
       <button class="ib hide-mob" id="barBack" aria-label="15 שניות אחורה"><svg class="i"><use href="#i-back15"/></svg></button>
-      <button class="playbtn" id="barPlay" aria-label="נגן"><svg class="i"><use href="#i-play"/></svg></button>
+      <button class="playbtn" id="barPlay" aria-label="האזנה"><svg class="i"><use href="#i-play"/></svg></button>
       <button class="ib hide-mob" id="barFwd" aria-label="15 שניות קדימה"><svg class="i"><use href="#i-fwd15"/></svg></button>
       <button class="ib hide-mob" id="barNext" aria-label="השיעור הבא"><svg class="i"><use href="#i-next-track"/></svg></button>
     </div>
@@ -171,7 +171,7 @@
   <div class="np-bg" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="np-in">
     <header class="np-head">
-      <button class="ib" id="npClose" aria-label="סגור את הנגן"><svg class="i"><use href="#i-down"/></svg></button>
+      <button class="ib" id="npClose" aria-label="סגירת הנגן"><svg class="i"><use href="#i-down"/></svg></button>
       <span class="np-from" id="npFrom"></span>
       <button class="ib" id="npShare" aria-label="שיתוף"><svg class="i"><use href="#i-share"/></svg></button>
     </header>
@@ -192,14 +192,14 @@
         <div class="np-ctl" dir="ltr">
           <button class="ib" id="npPrev" aria-label="השיעור הקודם"><svg class="i"><use href="#i-prev-track"/></svg></button>
           <button class="ib mid" id="npBack" aria-label="15 שניות אחורה"><svg class="i"><use href="#i-back15"/></svg></button>
-          <button class="np-play" id="npPlay" aria-label="נגן"><svg class="i"><use href="#i-play"/></svg></button>
+          <button class="np-play" id="npPlay" aria-label="האזנה"><svg class="i"><use href="#i-play"/></svg></button>
           <button class="ib mid" id="npFwd" aria-label="15 שניות קדימה"><svg class="i"><use href="#i-fwd15"/></svg></button>
           <button class="ib" id="npNext" aria-label="השיעור הבא"><svg class="i"><use href="#i-next-track"/></svg></button>
         </div>
         <div class="np-tools">
           <button class="tool" id="npTextBtn" data-pane="text" aria-pressed="false"><svg class="i"><use href="#i-text"/></svg><span id="npTextLbl">טקסט</span></button>
-          <button class="tool" id="npQueueBtn" data-pane="queue" aria-pressed="false"><svg class="i"><use href="#i-queue"/></svg><span>הבא בתור</span></button>
           <a class="tool" id="npSefaria" target="_blank" rel="noopener"><svg class="i"><use href="#i-book"/></svg><span id="npSefariaLbl">ספריא</span></a>
+          <button class="tool" id="npQueueBtn" data-pane="queue" aria-pressed="false"><svg class="i"><use href="#i-queue"/></svg><span>הבא בתור</span></button>
           <button class="tool" id="npDownload"><svg class="i"><use href="#i-download"/></svg><span id="npDlLbl">הורדה</span></button>
           <button class="tool" data-feedback aria-label="תגובות על השיעור"><svg class="i"><use href="#i-message"/></svg><span>תגובות <b class="cmt-inline-badge" data-now-cmt-badge hidden>0</b></span></button>
         </div>
@@ -325,10 +325,10 @@
   </defs>
 </svg>
 
-<script src="gen.js?v=20261221g"></script>
-<script src="community-config.js?v=20261221g"></script>
-<script src="lesson.js?v=20261221g"></script>
-<script src="community.js?v=20261221g"></script>
-<script src="analytics.js?v=20261221g"></script>
+<script src="gen.js?v=20261222a"></script>
+<script src="community-config.js?v=20261222a"></script>
+<script src="lesson.js?v=20261222a"></script>
+<script src="community.js?v=20261222a"></script>
+<script src="analytics.js?v=20261222a"></script>
 </body>
 </html>
