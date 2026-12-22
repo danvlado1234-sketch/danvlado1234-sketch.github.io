@@ -358,15 +358,15 @@
     return { name: e[1], label: e[2] || e[1], date: new Date(e[0] + 'T12:00:00') }; })();
 
   // עיון ששייך לשני זמנים (דניאל, 22.12): מוצג אצל הקרוב מביניהם, ועובר לבד כשהמועד של הראשון עבר (עם שבוע חסד, כמו MOED_NEXT).
-  // המפתח — נתיב הקובץ, שלא משתנה לעולם; הערך — המועד הנוסף. קישור ישן למקום הקודם (למשל מהמייל) נפתח במקום החדש.
-  const IYUN_ALSO = { 'בראשית/פרשת_ויחי_תשפז_עיון_באמירת_ברוך_שם_כבוד_מלכותו.m4a': 'יום כיפור' };
+  // המפתח — נתיב הקובץ, שלא משתנה לעולם; הערך — המועד הנוסף, והתמונה שמוצגת שם (במקום הראשון: זו שב-GENL). קישור ישן למקום הקודם (למשל מהמייל) נפתח במקום החדש.
+  const IYUN_ALSO = { 'בראשית/פרשת_ויחי_תשפז_עיון_באמירת_ברוך_שם_כבוד_מלכותו.m4a': { also: 'יום כיפור', art: 'l-yom-kippur-baruch-shem' } };
   const iyunHome = (own, also, from) => {
     const next = t => [...SHABBATOT, ...MOED_DATES].reduce((m, [d, name]) => name === t && d >= from && (!m || d < m) ? d : m, '');
     const a = next(own), b = next(also);
     return b && (!a || b < a) ? also : own;
   };
   const iyMoved = {};
-  for (const [id, also] of Object.entries(IYUN_ALSO)) {
+  for (const [id, { also, art }] of Object.entries(IYUN_ALSO)) {
     const it = byId[id];
     if (!it || !it.iyun) continue;
     const own = it.title, from = new Date(today - 7 * 864e5 - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -376,6 +376,7 @@
     iyGroups[own].items = iyGroups[own].items.filter(x => x !== it);
     if (!iyGroups[own].items.length) delete iyGroups[own];
     Object.assign(it, { title: also, moed: true, book: also });
+    if (window.GENL && has(window.GENL, id)) window.GENL[id] = art;
     const g = iyGroups[also] ||= { title: also, moed: true, book: also, items: [] };
     g.items.push(it); g.items.sort(iySort);
   }
