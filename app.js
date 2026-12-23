@@ -361,9 +361,9 @@
     const isOldWeek = !!(g && weekYear && g.items[0].year !== weekYear);
     const yrTag = isOldWeek ? `${esc(gersh(g.items[0].year))} · ` : '';
     const pSub = g ? `${yrTag}שבת ${esc(hebDate(weekParasha.date))}${multi ? ` · <b>${wl.length === 2 ? 'שני שיעורים' : nLessons(wl.length)}</b>` : ''}` : 'השיעור יעלה לקראת\u00A0שבת';
-    // כמה שיעורים לפרשת השבוע: המספר כתוב ליד התאריך, בלי כפתור (דניאל, 23.12), והלחיצה על הכרטיס פותחת את דף השיעורים שעלו השבוע
-    const pPlay = g && !multi ? playBtn(g.items[0].id, 'nw-play') : '';
-    const pCard = `<a class="dp${g ? multi ? ' dp-multi' : '' : ' dp-wait'}" href="${multi ? pHref + '/week' : pHref}"><img src="${IMG(pArt, 1000, 700)}" alt=""><span class="dp-tx"><span class="dp-k">פרשת השבוע</span><b class="dp-t">${pName}</b><span class="dp-c">${pSub}</span></span>${pPlay}</a>`;
+    // כמה שיעורים לפרשת השבוע: המספר כתוב ליד התאריך. הפליי מנגן את הראשון (דניאל, 23.12: פליי במקום חץ), והלחיצה על הכרטיס פותחת את דף השיעורים שעלו השבוע
+    const pPlay = g ? playBtn(g.items[0].id, 'nw-play') : '';
+    const pCard = `<a class="dp${g ? '' : ' dp-wait'}" href="${multi ? pHref + '/week' : pHref}"><img src="${IMG(pArt, 1000, 700)}" alt=""><span class="dp-tx"><span class="dp-k">פרשת השבוע</span><b class="dp-t">${pName}</b><span class="dp-c">${pSub}</span></span>${pPlay}</a>`;
     return `<section class="sys has-photo">
       <img class="sys-photo" src="${HERO_PHOTO()}" alt="" fetchpriority="high">
       <div class="sys-in">

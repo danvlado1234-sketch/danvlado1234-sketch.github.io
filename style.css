@@ -1669,8 +1669,7 @@ body.building .top{ display: none; }
 .dp-t{ font-family: var(--f-title); font-weight: 900; font-size: 2rem; line-height: 1.02; }
 .dp-c{ font-size: var(--fs-small); color: oklch(0.985 0.008 85 / 0.82); }
 .dp .nw-play{ left: 14px; bottom: 16px; width: 50px; height: 50px; }
-/* כמה שיעורים השבוע: המספר ליד התאריך, בלי כפתור */
-.dp-multi .dp-tx{ inset-inline-end: 18px; }
+/* כמה שיעורים השבוע: המספר ליד התאריך */
 .dp-c b{ font-weight: 700; color: oklch(0.985 0.008 85); }
 /* השיעור עוד לא עלה: כרטיס נמוך, תמונה מעט מעומעמת, שורה אחת עם מעוין זהב ובלי כפתור */
 .dp-wait > img{ filter: saturate(0.88) brightness(0.84); }
@@ -1679,7 +1678,8 @@ body.building .top{ display: none; }
 
 /* המשנה */
 .dm{ --paper: oklch(0.975 0.018 85); --ink: oklch(0.25 0.03 55); --ink2: oklch(0.45 0.035 60); --gold: oklch(0.52 0.105 70); display: grid; grid-template-columns: minmax(0, 1fr) 92px; min-height: 116px; border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: 0 10px 24px -14px oklch(0.2 0.03 60 / 0.5); }
-:root[data-theme="night"] .dm{ --paper: oklch(0.29 0.028 62); --ink: oklch(0.95 0.025 85); --ink2: oklch(0.8 0.03 80); --gold: oklch(0.83 0.095 82); }
+/* בלילה הקלף נשאר קלף, רק מעומעם: בחום כהה הוא נבלע בתמונת הפרשה (דניאל, 23.12) */
+:root[data-theme="night"] .dm{ --paper: oklch(0.85 0.04 84); --ink: oklch(0.22 0.03 55); --ink2: oklch(0.39 0.035 60); --gold: oklch(0.43 0.09 65); }
 .dm-tx{ display: grid; align-content: center; gap: 4px; padding: 12px 16px; min-width: 0; }
 .dm-k{ font-size: var(--fs-small); font-weight: 600; color: var(--gold); }
 .dm-q{ quotes: none; font-family: var(--f-title); font-weight: 500; font-size: 1.16rem; line-height: 1.42; min-height: 2.84em; opacity: 0; transition: opacity .35s; text-wrap: pretty; }
