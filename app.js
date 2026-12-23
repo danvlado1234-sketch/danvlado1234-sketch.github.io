@@ -360,10 +360,10 @@
     const weekYear = hebYearOf(weekParasha.date);
     const isOldWeek = !!(g && weekYear && g.items[0].year !== weekYear);
     const yrTag = isOldWeek ? `${esc(gersh(g.items[0].year))} · ` : '';
-    const pSub = g ? `${multi ? (wl.length === 2 ? 'שני שיעורים' : nLessons(wl.length)) + ' · ' : ''}${yrTag}שבת ${esc(hebDate(weekParasha.date))}` : 'השיעור יעלה לקראת\u00A0שבת';
-    // כמה שיעורים לפרשת השבוע: לחיצה (גם על סמל ההפעלה) פותחת את דף השיעורים שעלו השבוע
-    const pPlay = multi ? `<span class="nw-play" aria-hidden="true">${icon('play')}</span>` : g ? playBtn(g.items[0].id, 'nw-play') : '';
-    const pCard = `<a class="dp${g ? '' : ' dp-wait'}" href="${multi ? pHref + '/week' : pHref}"><img src="${IMG(pArt, 1000, 700)}" alt=""><span class="dp-tx"><span class="dp-k">${g ? 'פרשת השבוע' : 'יעלה בקרוב'}</span><b class="dp-t">${pName}</b><span class="dp-c">${pSub}</span></span>${pPlay}</a>`;
+    const pSub = g ? `${yrTag}שבת ${esc(hebDate(weekParasha.date))}` : 'השיעור יעלה לקראת\u00A0שבת';
+    // כמה שיעורים לפרשת השבוע: במקום סמל הפעלה יש כפתור עם המספר, והלחיצה פותחת את דף השיעורים שעלו השבוע
+    const pPlay = multi ? `<span class="dp-more">${wl.length === 2 ? 'שני שיעורים' : nLessons(wl.length)}<i aria-hidden="true">←</i></span>` : g ? playBtn(g.items[0].id, 'nw-play') : '';
+    const pCard = `<a class="dp${g ? multi ? ' dp-multi' : '' : ' dp-wait'}" href="${multi ? pHref + '/week' : pHref}"><img src="${IMG(pArt, 1000, 700)}" alt=""><span class="dp-tx"><span class="dp-k">פרשת השבוע</span><b class="dp-t">${pName}</b><span class="dp-c">${pSub}</span></span>${pPlay}</a>`;
     return `<section class="sys has-photo">
       <img class="sys-photo" src="${HERO_PHOTO()}" alt="" fetchpriority="high">
       <div class="sys-in">
