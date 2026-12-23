@@ -1650,7 +1650,7 @@ body.building .top{ display: none; }
 .sys{ min-height: min(74vh, 660px); }
 @media (max-width: 760px){ .sys{ min-height: 0; padding-top: 21vh; padding-bottom: 16px; } .sys-title{ font-size: 2.6rem; margin-bottom: 8px; } .sys-by{ margin-bottom: 14px; } .sys-sub{ font-size: 1.15rem; } .now{ margin-top: 20px; } }
 
-/* ---------- "עכשיו באתר" (כיוון ד, דניאל 23.12): שני כרטיסים שונים במראה ובגודל. הפרשה תמונה גדולה, המשנה דף לימוד קטן עם מילות הפתיחה ---------- */
+/* ---------- "עכשיו באתר" (כיוון ד, דניאל 23.12): שני כרטיסים שונים במראה ובגודל. הפרשה תמונה ברצועה נמוכה, המשנה דף לימוד קטן עם מילות הפתיחה ---------- */
 .now{ margin-top: clamp(22px, 4vh, 36px); }
 .shelf-head{ font-family: var(--f-title); font-weight: 700; font-size: var(--fs-row); margin: 0 0 10px; text-shadow: 0 1px 12px oklch(0 0 0 / 0.5); }
 :root[data-theme="day"] .shelf-head{ text-shadow: 0 1px 10px oklch(1 0 0 / 0.95); color: var(--text); }
@@ -1659,19 +1659,19 @@ body.building .top{ display: none; }
 .nw-play .i{ width: 17px; height: 17px; transform: translateX(1px); }
 @media (hover: hover){ .dp:hover .nw-play, .dm:hover .nw-play{ transform: scale(1.07); } }
 
-/* הפרשה */
+/* הפרשה: אותו גובה לפני שהשיעור עלה ואחריו (דניאל, 23.12: הגודל לא משתנה, צר) */
 .dp, .dm{ position: relative; overflow: hidden; min-width: 0; }
-.dp{ display: block; height: 176px; border-radius: 18px; color: oklch(0.985 0.008 85); box-shadow: 0 18px 38px -16px oklch(0.1 0.02 60 / 0.6); isolation: isolate; }
+.dp{ display: block; height: 150px; border-radius: 18px; color: oklch(0.985 0.008 85); box-shadow: 0 18px 38px -16px oklch(0.1 0.02 60 / 0.6); isolation: isolate; }
 .dp > img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
 .dp::after{ content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, oklch(0.13 0.025 50 / 0.92) 0, oklch(0.13 0.025 50 / 0.7) 34%, transparent 72%); }
 .dp-tx{ position: absolute; inset-inline: 18px 72px; bottom: 16px; display: grid; gap: 4px; }
-.dp-k{ font-size: var(--fs-small); font-weight: 600; color: oklch(0.88 0.1 85); }
+.dp-k{ font-size: var(--fs-small); font-weight: 600; color: oklch(0.88 0.1 85); text-shadow: 0 0 3px oklch(0.13 0.025 50 / 0.9), 0 0 12px oklch(0.13 0.025 50 / 0.9); }
 .dp-t{ font-family: var(--f-title); font-weight: 900; font-size: 2rem; line-height: 1.02; }
 .dp-c{ font-size: var(--fs-small); color: oklch(0.985 0.008 85 / 0.82); }
 .dp .nw-play{ left: 14px; bottom: 16px; width: 50px; height: 50px; }
 /* כמה שיעורים השבוע: המספר ליד התאריך */
 .dp-c b{ font-weight: 700; color: oklch(0.985 0.008 85); }
-/* השיעור עוד לא עלה: כרטיס נמוך, תמונה מעט מעומעמת, שורה אחת עם מעוין זהב ובלי כפתור */
+/* השיעור עוד לא עלה: תמונה מעט מעומעמת, שורה אחת עם מעוין זהב ובלי כפתור */
 .dp-wait > img{ filter: saturate(0.88) brightness(0.84); }
 .dp-wait .dp-tx{ inset-inline-end: 18px; }
 .dp-wait .dp-c{ display: flex; align-items: center; gap: 9px; padding-inline-start: 2px; color: oklch(0.985 0.008 85 / 0.92); }
@@ -1703,11 +1703,6 @@ body.building .top{ display: none; }
   .at-hero .brand-mob{ opacity: 0; visibility: hidden; }
 }
 @media (min-width: 761px){ :root[data-theme="day"] .sys-photo{ align-self: start; } }
-@media (min-width: 1024px){
-  /* מידות מאופקות (דניאל, 23.12: הגדלים הגדולים נראו רע) */
-  .dp{ height: 172px; } .dp-wait{ height: 140px; } .dp-t{ font-size: 1.75rem; } .dp .nw-play{ width: 44px; height: 44px; }
-  .dm{ grid-template-columns: minmax(0, 1fr) 100px; min-height: 100px; } .dm-q{ min-height: 1.42em; } .dm .nw-play{ left: 28px; }
-}
 /* מחשב צר, יום, והלוח "מתנגן עכשיו" פתוח: אין מקום לצילום לצד הטקסט, והפתיחה מקבלת את כל הרוחב */
 @media (min-width: 1024px) and (max-width: 1199px){
   :root[data-theme="day"] body.dock-open .sys{ grid-template-columns: minmax(0, 1fr); }
@@ -1727,11 +1722,12 @@ body.building .top{ display: none; }
   .now > .shelf-head{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .nws{ gap: 12px; }
   /* הגובה לפי המסך כשסרגלי הדפדפן פתוחים, כדי שגם המשנה תיראה בלי לגלול */
-  .dp{ height: clamp(160px, 29svh - 31px, 214px); }
-  .dp-wait{ height: clamp(132px, 18svh, 150px); }
+  .dp{ height: clamp(132px, 18svh, 150px); }
   .sys + .calm > .row:first-child{ margin-top: 0; }
 }
 @media (max-width: 360px){ .dm{ grid-template-columns: minmax(0, 1fr) 80px; } .dm-q{ font-size: 1.06rem; } .dm .nw-play{ left: 18px; } }
+/* מחשב וטאבלט: אותן פרופורציות כמו בטלפון, לא נמתחים לרוחב העמודה (דניאל, 23.12) */
+@media (min-width: 761px){ .now{ max-width: 440px; } .dp{ height: 176px; } .dm{ grid-template-columns: minmax(0, 1fr) 108px; } .dm .nw-play{ left: 32px; } .dm-q{ text-wrap: balance; } }
 @media (prefers-reduced-motion: reduce){ .dm-q, .nw-play{ transition: none; } }
 
 .sq.is-soon .pic img, .week.is-soon > img{ filter: saturate(0.76) brightness(0.76); }
