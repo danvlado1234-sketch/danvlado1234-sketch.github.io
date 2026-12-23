@@ -113,6 +113,10 @@
   const items = [];
   for (const x of SNAP.mishna) items.push({ kind: 'm', id: x.f, masechet: x.m, seder: sederOf[x.m], perek: x.p, nums: x.n, date: x.d, url: `${MBASE}/${enc(x.f)}` });
   for (const x of SNAP.parasha) items.push({ kind: 'p', id: x.f, title: x.t, moed: x.moed, book: x.book, year: x.y, tag: x.tag, iyun: x.iyun, date: x.d, pdf: x.pdf ? `${PBASE}/${enc(x.pdf)}${x.pv ? '?v=' + encodeURIComponent(x.pv) : ''}` : null, url: `${PBASE}/${enc(x.f)}` });
+  // עיון עצמאי (דניאל, 23.12): שיעור שלא שייך לפרשה או למועד, גם אם שם הקובץ מתחיל בהם. בלי אריח ודף משלו: כרטיס של שיעור אחד במדור העיון,
+  // וכתוב עליו "שיעור עיון". המפתח — נתיב הקובץ, שלא משתנה לעולם; הערך — הנושא שמוצג
+  const IYUN_SOLO = { 'בראשית/פרשת_ויחי_תשפז_עיון_באמירת_ברוך_שם_כבוד_מלכותו.m4a': 'בדין אמירת ברוך שם' };
+  for (const it of items) if (it.iyun && has(IYUN_SOLO, it.id)) Object.assign(it, { solo: true, words: `${it.iyun} ${it.title}`, iyun: IYUN_SOLO[it.id] });
   const byId = Object.fromEntries(items.map(i => [i.id, i]));
   const mItems = items.filter(i => i.kind === 'm').sort((a, b) => a.masechet.localeCompare(b.masechet, 'he') || a.perek - b.perek || a.nums[0] - b.nums[0] || (a.nums[a.nums.length - 1] - b.nums[b.nums.length - 1]) || a.id.localeCompare(b.id));
   const masechet = {};
@@ -128,20 +132,20 @@
   for (const it of pItems) if (!it.iyun) (groups[it.title] ||= { title: it.title, moed: it.moed, book: it.book, items: [] }).items.push(it);
   // ...ולעיון — קבוצות משלו לפי המועד, לדפי העיון (#/iyun/<מועד>)
   const iyGroups = {};
-  for (const it of pItems) if (it.iyun) (iyGroups[it.title] ||= { title: it.title, moed: it.moed, book: it.book, items: [] }).items.push(it);
+  for (const it of pItems) if (it.iyun && !it.solo) (iyGroups[it.title] ||= { title: it.title, moed: it.moed, book: it.book, items: [] }).items.push(it);
   for (const g of Object.values(groups)) g.items.sort((a, b) => b.year.localeCompare(a.year) || a.tag.localeCompare(b.tag));
   const iySort = (a, b) => b.year.localeCompare(a.year) || (b.date || '').localeCompare(a.date || '') || a.iyun.localeCompare(b.iyun);
   for (const g of Object.values(iyGroups)) g.items.sort(iySort);
 
-  const seriesName = it => it.kind === 'm' ? it.masechet : it.moed ? (MOED_NAME[it.title] || it.title) : `פרשת ${it.title}`;
+  const seriesName = it => it.kind === 'm' ? it.masechet : it.solo ? 'שיעור עיון' : it.moed ? (MOED_NAME[it.title] || it.title) : `פרשת ${it.title}`;
   const epName = it => {
     if (it.kind === 'm') return `פרק ${heb(it.perek)} · משנה ${it.nums.map(heb).join(' עד ')}`;
     if (it.iyun) return gersh(it.iyun);
     return gersh([it.year, it.tag].filter(Boolean).join(' · '));
   };
-  const fullName = it => it.kind === 'm' ? `${it.masechet} ${heb(it.perek)}, ${it.nums.map(heb).join(' עד ')}` : (it.iyun ? `${seriesName(it)}: ${epName(it)}` : `${seriesName(it)} ${epName(it)}`);
+  const fullName = it => it.kind === 'm' ? `${it.masechet} ${heb(it.perek)}, ${it.nums.map(heb).join(' עד ')}` : (it.iyun ? `${seriesName(it)}${it.solo ? '' : ':'} ${epName(it)}` : `${seriesName(it)} ${epName(it)}`);
   const playLbl = it => `האזנה: ${fullName(it)}`; // השם שנקרא בכפתורי הפעלה; בזמן ניגון — "השהיה: ..." (syncPlayBtns)
-  const seriesHref = it => it.kind === 'm' ? `#/m/${encodeURIComponent(it.masechet)}/${it.perek}` : it.iyun ? (hasIyun(it.title) ? `#/iyun/${encodeURIComponent(it.title)}` : '#/iyun') : `#/p/${encodeURIComponent(it.title)}`;
+  const seriesHref = it => it.kind === 'm' ? `#/m/${encodeURIComponent(it.masechet)}/${it.perek}` : it.iyun ? (!it.solo && hasIyun(it.title) ? `#/iyun/${encodeURIComponent(it.title)}` : '#/iyun') : `#/p/${encodeURIComponent(it.title)}`;
 
   // ---------- תאריכים ----------
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -244,9 +248,18 @@
     const ia = MOED_NEXT.indexOf(a), ib = MOED_NEXT.indexOf(b);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || ALL_MOADIM.indexOf(a) - ALL_MOADIM.indexOf(b) || PARASHA_ORDER.indexOf(a) - PARASHA_ORDER.indexOf(b);
   });
-  const iyunGrid = () => `<div class="grid sq-grid">${iyunMoadim().map(t => iyunSq(iyGroups[t])).join('')}</div>`;
+  const soloItems = () => pItems.filter(i => i.solo && (window.GENL || {})[i.id]).sort(iySort);
+  const iyunAll = () => [...soloItems(), ...iyunMoadim().flatMap(iyItems)]; // כל שיעורי העיון שמוצגים, לפי הסדר במדור
+  const soloOf = t => !hasIyun(t) && soloItems().some(i => i.title === t); // קישור ישן לדף הפרשה בעיון (כמו במייל מ-22.12) — פותח את מדור העיון
+  const soloSq = it => `<div class="sq-wrap"><a class="sq" href="#/iyun" data-play="${esc(it.id)}" aria-label="${esc(playLbl(it))}">
+      <div class="pic"><img loading="lazy" src="${IMG(artOf(it), 400, 400)}" alt="">
+        ${isNew(it) ? '<span class="badge">חדש</span>' : ''}
+        <span class="pic-title">${esc(gersh(it.iyun))}</span>
+        <span class="fabmini" aria-hidden="true">${icon('play')}</span></div>
+      <div class="cap"><b>${esc(seriesName(it))}</b><span>${esc(gersh(it.year))}${it.pdf ? ' · עם סיכום כתוב' : ''}</span></div></a></div>`;
+  const iyunGrid = () => `<div class="grid sq-grid">${soloItems().map(soloSq).join('')}${iyunMoadim().map(t => iyunSq(iyGroups[t])).join('')}</div>`;
   // דף הבית: כרטיס גדול לכל שיעור עיון, בתמונה שלו — גודל אחר משורות האריחים, כמו בנטפליקס (דניאל, 1.11). לחיצה — מנגנת
-  const iyunCard = it => `<a class="iyun" href="#/iyun/${encodeURIComponent(it.title)}" data-play="${esc(it.id)}" aria-label="${esc(playLbl(it))}">
+  const iyunCard = it => `<a class="iyun" href="${seriesHref(it)}" data-play="${esc(it.id)}" aria-label="${esc(playLbl(it))}">
       <img loading="lazy" src="${IMG(artOf(it), 700, 700)}" alt="">
       <q>${esc(gersh(it.iyun))}</q>
       <span class="meta"><span>${esc([seriesName(it), gersh(it.year)].join(' · '))}${it.pdf ? '<br>עם סיכום כתוב' : ''}</span><span class="playbtn" aria-hidden="true">${icon('play')}</span></span></a>`;
@@ -275,7 +288,7 @@
   const bookTiles = () => `<div class="tiles">${Object.entries(CHUMASH).map(([b, ps]) => {
     const n = pItems.filter(i => !i.moed && !i.iyun && i.book === b).length;
     return tile(`#/book/${encodeURIComponent(b)}`, `חומש ${b}`, n ? nLessons(n) : 'טרם הוקלט', BOOK_TINT[b], ART[ps.find(p => ART[p] && ART[p].startsWith('gen:')) || ps[0]] || FALLBACK);
-  }).join('')}${tile('#/moadim', 'מועדים', nLessons(pItems.filter(i => i.moed && !i.iyun).length), 'oklch(0.48 0.1 75)', ART['חנוכה'] || FALLBACK)}${tile('#/iyun', 'עיון · סוגיות', nLessons(iyunMoadim().flatMap(iyItems).length), 'oklch(0.42 0.07 170)', ART['סוכות'] || FALLBACK)}</div>`;
+  }).join('')}${tile('#/moadim', 'מועדים', nLessons(pItems.filter(i => i.moed && !i.iyun).length), 'oklch(0.48 0.1 75)', ART['חנוכה'] || FALLBACK)}${tile('#/iyun', 'עיון · סוגיות', nLessons(iyunAll().length), 'oklch(0.42 0.07 170)', ART['סוכות'] || FALLBACK)}</div>`;
   const ghostSq = (name, title) => {
     const isWeek = name === weekParasha.name;
     return `<div class="sq-wrap"><a class="sq ${isWeek ? 'is-soon' : 'is-empty'}" href="#/p/${encodeURIComponent(name)}" aria-label="${esc(title)}. ${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}"><div class="pic"><img loading="lazy" src="${IMG(ART[name] || FALLBACK, 400, 400)}" alt="">${isWeek ? `<span class="badge">השבוע</span><span class="sc-soon">יעלה בקרוב</span>` : ''}<span class="pic-title">${esc(MOED_NAME[name] || name)}</span></div><div class="cap"><b>${esc(title)}</b><span>${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}</span></div></a></div>`;
@@ -360,30 +373,6 @@
   const weekParasha = (() => { const t = new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); const e = SHABBATOT.find(([d]) => d >= t) || SHABBATOT[SHABBATOT.length - 1];
     return { name: e[1], label: e[2] || e[1], date: new Date(e[0] + 'T12:00:00') }; })();
 
-  // עיון ששייך לשני זמנים (דניאל, 22.12): מוצג אצל הקרוב מביניהם, ועובר לבד כשהמועד של הראשון עבר (עם שבוע חסד, כמו MOED_NEXT).
-  // המפתח — נתיב הקובץ, שלא משתנה לעולם; הערך — המועד הנוסף, והתמונה שמוצגת שם (במקום הראשון: זו שב-GENL). קישור ישן למקום הקודם (למשל מהמייל) נפתח במקום החדש.
-  const IYUN_ALSO = { 'בראשית/פרשת_ויחי_תשפז_עיון_באמירת_ברוך_שם_כבוד_מלכותו.m4a': { also: 'יום כיפור', art: 'l-yom-kippur-baruch-shem' } };
-  const iyunHome = (own, also, from) => {
-    const next = t => [...SHABBATOT, ...MOED_DATES].reduce((m, [d, name]) => name === t && d >= from && (!m || d < m) ? d : m, '');
-    const a = next(own), b = next(also);
-    return b && (!a || b < a) ? also : own;
-  };
-  const iyMoved = {};
-  for (const [id, { also, art }] of Object.entries(IYUN_ALSO)) {
-    const it = byId[id];
-    if (!it || !it.iyun) continue;
-    const own = it.title, from = new Date(today - 7 * 864e5 - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-    const home = iyunHome(own, also, from);
-    iyMoved[home === own ? also : own] = home;
-    if (home === own) continue;
-    iyGroups[own].items = iyGroups[own].items.filter(x => x !== it);
-    if (!iyGroups[own].items.length) delete iyGroups[own];
-    Object.assign(it, { title: also, moed: true, book: also });
-    if (window.GENL && has(window.GENL, id)) window.GENL[id] = art;
-    const g = iyGroups[also] ||= { title: also, moed: true, book: also, items: [] };
-    g.items.push(it); g.items.sort(iySort);
-  }
-  const iyTitle = t => !hasIyun(t) && has(iyMoved, t) ? iyMoved[t] : t;
   const hebDate = d => { try { const p = new Intl.DateTimeFormat('he-u-ca-hebrew', { day: 'numeric', month: 'long' }).formatToParts(d);
     const n = +p.find(x => x.type === 'day').value, m = p.find(x => x.type === 'month').value.replace(/^ב/, '');
     const g = heb(n); return `${g.length > 1 ? g.slice(0, -1) + '״' + g.slice(-1) : g + '׳'} ב${m}`; } catch { return ''; } };
@@ -462,7 +451,7 @@
       html += row(`חומש ${b}`, gs.map(squareCard));
     }
     if (want('p')) html += row('מועדי השנה', moadim.map(squareCard));
-    if (want('p') || want('i')) html += row('עיון', iyunMoadim().flatMap(iyItems).map(iyunCard), ['לכל העיונים', '#/iyun']);
+    if (want('p') || want('i')) html += row('עיון', iyunAll().map(iyunCard), ['לכל העיונים', '#/iyun']);
     if (filter === 'm') for (const [s, ms] of SEDARIM) { const r = ms.filter(m => masechet[m]); if (r.length) html += row(`סדר ${s}`, ms.map(posterCard)); }
     if (want('m')) html += `<section class="row"><div class="row-head"><h2>ששת סדרי משנה</h2></div>${tiles()}</section>`;
     return html;
@@ -681,7 +670,7 @@
       const p = HEB.indexOf(ref[2]), n = ref[3] ? HEB.indexOf(ref[3]) : 0;
       if (name && p > 0 && n >= 0) hits = (masechet[name].perakim[p] || []).filter(i => !n || i.nums.includes(n));
     }
-    const all = seriesList(), iyunAll = !kind || kind === 'iyun' ? iyunMoadim().flatMap(iyItems) : [];
+    const all = seriesList(), iyuns = !kind || kind === 'iyun' ? iyunAll() : [];
     const find = f => {
       const key = f(rest), toks = key.split(' ').filter(Boolean);
       if (f === bare && key.length < 2) return { series: [], iyun: [] };
@@ -691,7 +680,7 @@
       // "סדר קדשים" / "חומש בראשית" — גם מה שבתוכם
       if (kind === 'seder' || kind === 'book') series = [...series, ...all.filter(x => x.k === (kind === 'seder' ? 'm' : 'p') && series.some(s => s.name === x.in))];
       return { series: series.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]),
-        iyun: iyunAll.filter(it => { const t = f(`${it.iyun} ${seriesName(it)}`); return toks.every(w => t.includes(w)); }) };
+        iyun: iyuns.filter(it => { const t = f(`${it.iyun} ${seriesName(it)} ${it.words || ''}`); return toks.every(w => t.includes(w)); }) };
     };
     let r = find(plain);
     if (!r.series.length && !r.iyun.length) r = find(bare);
@@ -751,7 +740,7 @@
     };
     // קודם מה שאפשר לשמוע (סדרות ואז שיעורי עיון), ובסוף מה שטרם הוקלט
     out.push(...series.filter(x => x.n).map(line));
-    out.push(...iyun.map(it => `<a class="res" href="#/iyun/${encodeURIComponent(it.title)}" data-play="${esc(it.id)}"><img src="${IMG(artOf(it), 120, 120)}" alt=""><div><b>${esc(epName(it))}</b><span>עיון · ${esc(seriesName(it))}</span></div></a>`));
+    out.push(...iyun.map(it => `<a class="res${it.solo ? ' res-play' : ''}" href="${seriesHref(it)}" data-play="${esc(it.id)}"><img src="${IMG(artOf(it), 120, 120)}" alt=""><div><b>${esc(epName(it))}</b><span>${it.solo ? '' : 'עיון · '}${esc(seriesName(it))}</span></div></a>`));
     out.push(...series.filter(x => !x.n).map(line));
     return `<div class="results">${out.join('') || `<p class="note">לא נמצא "${esc(q)}". נסו שם מסכת (ברכות), פרשה (נח) או מועד (סוכות).</p>`}</div>`;
   }
@@ -819,7 +808,7 @@
     const fixed = { mishna: 'משנה', parasha: 'פרשת השבוע', moadim: 'מועדים', search: 'חיפוש', library: 'הספרייה שלי', contact: 'יצירת קשר', inbox: 'האזור האישי' };
     if (has(fixed, a)) return fixed[a];
     const gName = t => ALL_MOADIM.includes(t) ? (MOED_NAME[t] || t) : `פרשת ${t}`;
-    if (a === 'iyun') return b ? `עיון: ${gName(iyTitle(b))}` : 'עיון';
+    if (a === 'iyun') return b && !soloOf(b) ? `עיון: ${gName(b)}` : 'עיון';
     if (a === 'm') return `מסכת ${b}${+c ? `, פרק ${heb(+c)}` : ''}`;
     if (a === 'p') return gName(b);
     if (a === 'seder') return `סדר ${b}`;
@@ -986,7 +975,7 @@
     else if (a === 'mishna') { filter = 'm'; html = sectionPage('m'); flat = false; nav = 'home'; activeChip = 'm'; }
     else if (a === 'parasha') { filter = 'p'; html = sectionPage('p'); flat = false; nav = 'home'; activeChip = 'p'; }
     else if (a === 'moadim') { filter = 'h'; html = sectionPage('h'); flat = false; nav = 'home'; activeChip = 'h'; }
-    else if (a === 'iyun' && !b) { filter = 'i'; html = sectionPage('i'); flat = false; nav = 'home'; activeChip = 'i'; }
+    else if (a === 'iyun' && (!b || soloOf(b))) { filter = 'i'; html = sectionPage('i'); flat = false; nav = 'home'; activeChip = 'i'; }
     else if (a === 'm') html = masechetPage(b, c);
     else if (a === 'p') html = groupPage(b, false, c === 'week');
     else if (a === 's' && has(byId, b)) html = window.ShiurimLesson.page(b);
@@ -995,7 +984,7 @@
     else if (a === 'seder') html = sederPage(b);
     else if (a === 'book' && has(CHUMASH, b)) html = `<a class="up-link" href="#/parasha">${icon('prev')}פרשת השבוע</a><h1 class="page-title">חומש ${esc(b)}</h1><p class="note">${CHUMASH[b].length} פרשות · כל הפרשות מופיעות, גם מה שעוד לא הוקלט.</p><br>
       <div class="grid sq-grid">${CHUMASH[b].map(t => groups[t] ? squareCard(groups[t]) : ghostSq(t, `פרשת ${t}`)).join('')}</div>`;
-    else if (a === 'iyun' && b) html = groupPage(iyTitle(b), true);
+    else if (a === 'iyun' && b) html = groupPage(b, true);
     else if (a === 'search') { html = searchPage(); nav = 'search'; }
     else if (a === 'library') { html = libraryPage(); nav = 'library'; }
     else if (a === 'l') { html = listPage(b); nav = 'library'; }
@@ -1038,7 +1027,7 @@
     if (a === 'p') return has(ART, b) ? ART[b] : null;
     if (a === 'seder') return has(SEDER_ART, b) ? SEDER_ART[b] : null;
     if (a === 'book') return firstGen(has(CHUMASH, b) ? CHUMASH[b] : []);
-    if (a === 'iyun' && b) return has(ART, iyTitle(b)) ? iyArt(iyTitle(b)) : null;
+    if (a === 'iyun' && b && !soloOf(b)) return has(ART, b) ? iyArt(b) : null;
     if (a === 'l') { const f = byId[listBy(b)?.ids[0]]; return f ? artOf(f) : null; }
     return null; // בית, מדורים ראשיים, חיפוש, ספרייה — רקע הבית
   }
@@ -1093,9 +1082,9 @@
     const cnt = nLessons;
     const ms = Object.values(masechet).sort((a, b) => b.last.localeCompare(a.last)).map(s => ({ href: `#/m/${encodeURIComponent(s.name)}`, art: mArt(s.name) || SEDER_ART[s.seder] || FALLBACK, t: `מסכת ${s.name}`, sub: `סדר ${s.seder} · ${cnt(s.items.length)}`, k: 'm' }));
     const ps = [...BOOK_ORDER.flatMap(b => PARASHA_ORDER.filter(t => groups[t]?.book === b)), ...MOED_NEXT.filter(t => groups[t])].map(t => groups[t]).map(g => ({ href: `#/p/${encodeURIComponent(g.title)}`, art: ART[g.title] || FALLBACK, t: g.moed ? (MOED_NAME[g.title] || g.title) : `פרשת ${g.title}`, sub: `${g.moed ? 'מועד' : 'חומש ' + g.book} · ${cnt(g.items.length)}`, k: 'p' }));
-    const iys = iyunMoadim().map(t => ({ href: `#/iyun/${encodeURIComponent(t)}`, art: iyArt(t) || FALLBACK, t: `עיון · ${iyGroups[t].moed ? (MOED_NAME[t] || t) : `פרשת ${t}`}`, sub: `עיון · ${cnt(iyItems(t).length)}`, k: 'p' }));
+    const iys = soloItems().map(it => ({ href: '#/iyun', play: it.id, art: artOf(it), t: gersh(it.iyun), sub: seriesName(it), k: 'p' })).concat(iyunMoadim().map(t => ({ href: `#/iyun/${encodeURIComponent(t)}`, art: iyArt(t) || FALLBACK, t: `עיון · ${iyGroups[t].moed ? (MOED_NAME[t] || t) : `פרשת ${t}`}`, sub: `עיון · ${cnt(iyItems(t).length)}`, k: 'p' })));
     const ls = lists.map(l => { const f = l.ids.map(id => byId[id]).find(Boolean) || items[0]; return { href: `#/l/${esc(l.at)}`, art: f ? artOf(f) : FALLBACK, t: l.name, sub: `רשימה שלכם · ${cnt(l.ids.length)}`, k: 'l' }; });
-    $('#sideList').innerHTML = [...ls, ...ms, ...ps, ...iys].filter(x => libF === 'all' || x.k === libF || x.k === 'l').map(x => `<li><a href="${x.href}"><img loading="lazy" src="${IMG(x.art, 96, 96)}" alt=""><div><b>${esc(x.t)}</b><span>${esc(x.sub)}</span></div></a></li>`).join('');
+    $('#sideList').innerHTML = [...ls, ...ms, ...ps, ...iys].filter(x => libF === 'all' || x.k === libF || x.k === 'l').map(x => `<li><a href="${x.href}"${x.play ? ` data-play="${esc(x.play)}"` : ''}><img loading="lazy" src="${IMG(x.art, 96, 96)}" alt=""><div><b>${esc(x.t)}</b><span>${esc(x.sub)}</span></div></a></li>`).join('');
   }
   $('.side-chips').addEventListener('click', e => { const b = e.target.closest('[data-lib]'); if (!b) return; libF = b.dataset.lib; $$('.side-chips .chip').forEach(x => x.classList.toggle('is-on', x === b)); sideList(); });
 
@@ -1142,9 +1131,9 @@
     const sameYear = list => list.filter(x => x.year === it.year).map(x => x.id);
     if (it.kind === 'm') return (masechet[it.masechet]?.items || []).map(x => x.id);
     if (it.iyun) {
-      const vis = iyunMoadim().flatMap(iyItems).map(x => x.id);
+      const vis = iyunAll().map(x => x.id);
       if (vis.includes(it.id)) return vis;
-      return Object.values(iyGroups).flatMap(g => g.items).map(x => x.id);
+      return pItems.filter(x => x.iyun).map(x => x.id);
     }
     if (it.moed) {
       const order = [...ALL_MOADIM, ...Object.keys(groups).filter(t => groups[t].moed && !ALL_MOADIM.includes(t))];
@@ -1183,12 +1172,12 @@
   }
   // כריכה מעוצבת: צילום + שם הסדרה בגדול + שורת משנה (כמו כריכת אלבום / כרטיס נטפליקס)
   function cover(it, w = 600) {
-    const big = it.kind === 'm' ? it.masechet : it.moed ? (MOED_NAME[it.title] || it.title) : it.title;
-    const small = it.kind === 'm' ? `פרק ${heb(it.perek)}` : gersh(it.iyun ? `עיון · ${it.year}` : it.year);
+    const big = it.kind === 'm' ? it.masechet : it.solo ? seriesName(it) : it.moed ? (MOED_NAME[it.title] || it.title) : it.title;
+    const small = it.kind === 'm' ? `פרק ${heb(it.perek)}` : gersh(it.iyun && !it.solo ? `עיון · ${it.year}` : it.year);
     return `<img src="${IMG(artOf(it), w, w)}" alt=""><span class="cv-mark">שיעורי הרב</span><span class="cv-t">${esc(big)}</span><span class="cv-s">${esc(small)}</span>`;
   }
   const npTitle = it => it.kind === 'm' ? `משנה ${it.nums.map(heb).join(' עד ')}` : gersh(it.iyun || seriesName(it));
-  const npSub = it => it.kind === 'm' ? `${it.masechet} · פרק ${heb(it.perek)}` : gersh(it.iyun ? `עיון · ${seriesName(it)} · ${it.year}` : `${it.moed ? 'וורט לחג' : 'וורט על הפרשה'} · ${it.year}${it.tag ? ' · ' + it.tag : ''}`);
+  const npSub = it => it.kind === 'm' ? `${it.masechet} · פרק ${heb(it.perek)}` : gersh(it.iyun ? `${it.solo ? '' : 'עיון · '}${seriesName(it)} · ${it.year}` : `${it.moed ? 'וורט לחג' : 'וורט על הפרשה'} · ${it.year}${it.tag ? ' · ' + it.tag : ''}`);
   // open: לחיצה על שיעור פותחת ישר את הנגן המלא, כמו יוטיוב מיוזיק (דניאל, 30.10).
   // בלי open (תור, בניית רשימה) — רק הסרגל הקטן.
   function play(id, open = false) {
