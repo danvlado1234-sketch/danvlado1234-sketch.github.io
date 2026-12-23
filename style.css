@@ -1650,77 +1650,90 @@ body.building .top{ display: none; }
 .sys{ min-height: min(74vh, 660px); }
 @media (max-width: 760px){ .sys{ min-height: 0; padding-top: 21vh; padding-bottom: 16px; } .sys-title{ font-size: 2.6rem; margin-bottom: 8px; } .sys-by{ margin-bottom: 14px; } .sys-sub{ font-size: 1.15rem; } .now{ margin-top: 20px; } }
 
-/* ---------- "עכשיו" (22.11, דניאל בחר את ג): מדף ראשון בסגנון הכרטיסים באתר, המשנה האחרונה ופרשת השבוע ---------- */
+/* ---------- "עכשיו באתר" (כיוון ד, דניאל 23.12): שני כרטיסים שונים במראה ובגודל. הפרשה תמונה גדולה, המשנה דף לימוד קטן עם מילות הפתיחה ---------- */
 .now{ margin-top: clamp(22px, 4vh, 36px); }
+.shelf-head{ font-family: var(--f-title); font-weight: 700; font-size: var(--fs-row); margin: 0 0 10px; text-shadow: 0 1px 12px oklch(0 0 0 / 0.5); }
+:root[data-theme="day"] .shelf-head{ text-shadow: 0 1px 10px oklch(1 0 0 / 0.95); color: var(--text); }
+.nws{ display: grid; gap: 14px; position: relative; z-index: 1; }
+.nw-play{ --hit: -4px; position: absolute; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; background: oklch(0.985 0.008 85); color: oklch(0.2 0.02 55); box-shadow: 0 4px 14px oklch(0 0 0 / 0.4); transition: transform .22s var(--ease); }
+.nw-play .i{ width: 17px; height: 17px; transform: translateX(1px); }
+@media (hover: hover){ .dp:hover .nw-play, .dm:hover .nw-play{ transform: scale(1.07); } }
 
-/* כמו שורה ראשונה בנטפליקס: אותה שפה כמו הכרטיסים שמתחת, כך שהפתיחה זורמת ישר לגלריה */
-.shelf-head{ font-family: var(--f-title); font-weight: 700; font-size: var(--fs-row); margin-bottom: 10px; text-shadow: 0 1px 12px oklch(0 0 0 / 0.5); }
-.shelf{ --card: 300px; display: grid; grid-template-columns: repeat(2, minmax(0, var(--card))); gap: clamp(8px, 1.1vw, 16px); }
-@media (min-width: 1440px){ .shelf{ --card: 330px; } }
-/* מחשב וטאבלט, יום: עמודת הטקסט צרה (הצילום לצידה), ולכן המדף נמשך אל מתחת לצילום, במקום שבו הוא כבר נמס לשמיים. כך הכרטיסים בגודל מלא בכל רוחב (דניאל, 23.12) */
-@media (min-width: 761px){ :root[data-theme="day"] .shelf{ width: min(2 * var(--card) + 16px, 178%); position: relative; z-index: 1; } :root[data-theme="day"] .sys-photo{ align-self: start; } }
-/* מחשב צר, יום, והלוח "מתנגן עכשיו" פתוח: אין מקום לצילום לצד הטקסט, והפתיחה והכרטיסים מקבלים את כל הרוחב */
+/* הפרשה */
+.dp, .dm{ position: relative; overflow: hidden; min-width: 0; }
+.dp{ display: block; height: 232px; border-radius: 18px; color: oklch(0.985 0.008 85); box-shadow: 0 18px 38px -16px oklch(0.1 0.02 60 / 0.6); isolation: isolate; }
+.dp > img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.dp::after{ content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, oklch(0.13 0.025 50 / 0.92) 0, oklch(0.13 0.025 50 / 0.7) 34%, transparent 72%); }
+.dp-tx{ position: absolute; inset-inline: 18px 72px; bottom: 16px; display: grid; gap: 4px; }
+.dp-k{ font-size: var(--fs-small); font-weight: 600; color: oklch(0.88 0.1 85); }
+.dp-t{ font-family: var(--f-title); font-weight: 900; font-size: 2rem; line-height: 1.02; }
+.dp-c{ font-size: var(--fs-small); color: oklch(0.985 0.008 85 / 0.82); }
+.dp .nw-play{ left: 14px; bottom: 16px; width: 50px; height: 50px; }
+/* פרשה שהשיעור עליה עוד לא עלה: "◆ יעלה בקרוב" בזהב מעל השם, תמונה מעט מעומעמת ובלי כפתור */
+.dp-wait > img{ filter: saturate(0.88) brightness(0.84); }
+.dp-wait .dp-tx{ inset-inline-end: 18px; }
+.dp-wait .dp-k{ display: flex; align-items: center; gap: 8px; padding-inline-start: 2px; font-family: var(--f-title); font-weight: 700; font-size: 1.1rem; color: oklch(0.91 0.105 85); }
+.dp-wait .dp-k::before{ width: 7px; height: 7px; }
+
+/* המשנה */
+.dm{ --paper: oklch(0.975 0.018 85); --ink: oklch(0.25 0.03 55); --ink2: oklch(0.45 0.035 60); --gold: oklch(0.52 0.105 70); display: grid; grid-template-columns: minmax(0, 1fr) 92px; min-height: 116px; border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: 0 10px 24px -14px oklch(0.2 0.03 60 / 0.5); }
+:root[data-theme="night"] .dm{ --paper: oklch(0.29 0.028 62); --ink: oklch(0.95 0.025 85); --ink2: oklch(0.8 0.03 80); --gold: oklch(0.83 0.095 82); }
+.dm-tx{ display: grid; align-content: center; gap: 4px; padding: 12px 16px; min-width: 0; }
+.dm-k{ font-size: var(--fs-small); font-weight: 600; color: var(--gold); }
+.dm-q{ quotes: none; font-family: var(--f-title); font-weight: 500; font-size: 1.16rem; line-height: 1.42; min-height: 2.84em; opacity: 0; transition: opacity .35s; text-wrap: pretty; }
+.dm-q.on{ opacity: 1; }
+.dm-c{ font-size: var(--fs-small); color: var(--ink2); }
+.dm-c b{ color: var(--ink); font-weight: 700; }
+.dm-c i{ font-style: normal; }
+.dm-pic{ position: relative; }
+.dm-pic img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dm .nw-play{ left: 24px; bottom: 12px; }
+/* הטקסט לא נטען: שם המשנה בגדול */
+.dm.no-q .dm-q, .dm.no-q .dm-c i{ display: none; }
+.dm.no-q .dm-c{ display: grid; }
+.dm.no-q .dm-c b{ font-family: var(--f-title); font-size: 1.5rem; font-weight: 900; line-height: 1.15; }
+
+/* מתחת לפתיחה, ביום: גוון שמיים בהיר וחלק */
+:root[data-theme="day"] .calm{ --sky: oklch(0.945 0.022 235); position: relative; background: linear-gradient(to bottom, transparent, var(--sky) 130px); padding-bottom: 40px; }
+/* השם בסרגל רק אחרי שהכותרת הגדולה נגללה */
+@media (max-width: 1023px){
+  .brand-mob{ transition: opacity .2s; }
+  .at-hero .brand-mob{ opacity: 0; visibility: hidden; }
+}
+@media (min-width: 761px){ :root[data-theme="day"] .sys-photo{ align-self: start; } }
+@media (min-width: 1024px){
+  .dp{ height: 260px; } .dp-t{ font-size: 2.3rem; }
+  .dm{ grid-template-columns: minmax(0, 1fr) 128px; } .dm-q{ font-size: 1.32rem; min-height: 1.42em; } .dm .nw-play{ left: 42px; }
+}
+/* מחשב צר, יום, והלוח "מתנגן עכשיו" פתוח: אין מקום לצילום לצד הטקסט, והפתיחה מקבלת את כל הרוחב */
 @media (min-width: 1024px) and (max-width: 1199px){
   :root[data-theme="day"] body.dock-open .sys{ grid-template-columns: minmax(0, 1fr); }
   :root[data-theme="day"] body.dock-open .sys-photo{ display: none; }
-  :root[data-theme="day"] body.dock-open .shelf{ width: auto; }
   body.dock-open .sys-in{ width: 100%; }
   body.dock-open .sys .sys-title{ font-size: 1.85rem; }
-  body.dock-open .sc .sc-pic{ aspect-ratio: 5 / 4; }
+  body.dock-open .dm{ grid-template-columns: minmax(0, 1fr) 72px; }
+  body.dock-open .dm-q{ font-size: 1.06rem; }
+  body.dock-open .dm .nw-play{ left: 14px; }
 }
-.sc{ display: grid; gap: 8px; min-width: 0; }
-.sc-pic{
-  position: relative; container-type: inline-size; aspect-ratio: 16 / 9; border-radius: var(--r-card); overflow: hidden;
-  box-shadow: 0 1px 2px oklch(0.1 0.02 60 / 0.3), 0 14px 30px -8px oklch(0.1 0.02 60 / 0.42);
+@media (max-width: 760px){
+  .sys{ padding-bottom: 34px; }
+  .sys-in{ max-width: none; width: 100%; }
+  .sys-by{ margin-bottom: 6px; }
+  .sys-sub{ white-space: nowrap; max-width: none; font-size: clamp(1rem, 4.6vw, 1.15rem); }
+  .now{ margin-top: 18px; }
+  .now > .shelf-head{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nws{ gap: 12px; }
+  .dp{ height: 214px; }
+  .sys + .calm > .row:first-child{ margin-top: 0; }
 }
-.sc-pic img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .55s var(--ease); }
-.sc:hover .sc-pic img{ transform: scale(1.045); }
-.sc-pic::after{
-  content: ""; position: absolute; inset: 0; border-radius: inherit;
-  box-shadow: inset 0 0 0 1px oklch(1 0.02 85 / 0.16);
-  background: linear-gradient(to top, oklch(0.08 0.01 55 / 0.92) 0%, oklch(0.08 0.01 55 / 0.66) 22%, oklch(0.08 0.01 55 / 0.2) 48%, transparent 66%);
-}
-.sc-t{
-  position: absolute; inset-inline: 13px; bottom: 11px; z-index: 1;
-  font-family: var(--f-title); font-weight: 900; font-size: clamp(1.06rem, 0.35rem + 7.6cqi, 1.65rem); line-height: 1.05; letter-spacing: -0.01em;
-  color: oklch(0.985 0.008 85); text-shadow: 0 2px 14px oklch(0 0 0 / 0.72), 0 1px 2px oklch(0 0 0 / 0.55);
-}
-.sc:not(.is-soon) .sc-t{ padding-inline-end: 44px; }
-/* סמל ההפעלה: כהה־שקוף עם מסגרת וחץ לבן שמשתלב בתמונה, בפינה התחתונה־שמאלית */
-.sc-play{
-  position: absolute; bottom: 10px; inset-inline-end: 10px; z-index: 2;
-  width: 36px; height: 36px; display: grid; place-items: center; border-radius: 999px;
-  background: var(--play-disc); color: var(--play-disc-ink);
-  border: var(--play-disc-border);
-  box-shadow: var(--play-disc-shadow);
-  transition: transform .22s var(--ease), background .22s, border-color .22s;
-}
-.sc-play .i{ width: 14px; height: 14px; transform: translateX(1px); }
-@media (hover: hover){
-  .sc:hover .sc-play, .sc-play:hover{
-    transform: scale(1.07);
-    background: oklch(0.14 0.01 60 / 0.78);
-    border-color: #fff;
-  }
-}
-.sc-cap{ color: var(--text-2); text-wrap: balance; }
-:root[data-theme="day"] .shelf-head, :root[data-theme="day"] .sc-cap{ text-shadow: 0 1px 10px oklch(1 0 0 / 0.95); color: var(--text); }
+@media (max-width: 360px){ .dm{ grid-template-columns: minmax(0, 1fr) 80px; } .dm-q{ font-size: 1.06rem; } .dm .nw-play{ left: 18px; } }
+@media (prefers-reduced-motion: reduce){ .dm-q, .nw-play{ transition: none; } }
 
-/* פרשה שטרם עלתה: "◆ יעלה בקרוב" בזהב, שורה מעל שם הפרשה, בכל הרוחבים. בפינה ליד "השבוע" לא נשאר לו מקום בכרטיס צר והמעוין נעלם (23.12) */
-.sc.is-soon .sc-pic{ display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 4px; padding: 0 13px 11px; }
-.sc.is-soon .sc-soon, .sc.is-soon .sc-t{ position: relative; inset: auto; z-index: 1; max-width: 100%; }
-.sc.is-soon .sc-soon{ gap: 8px; padding: 0 2px; background: none; border: 0; color: oklch(0.91 0.105 85); font-size: 1rem; letter-spacing: 0; text-shadow: 0 1px 6px oklch(0 0 0 / 0.8); }
-.sc.is-soon .sc-soon::before{ width: 7px; height: 7px; }
-.sc.is-soon .sc-pic img{ filter: saturate(0.88) brightness(0.84); }
 .sq.is-soon .pic img, .week.is-soon > img{ filter: saturate(0.76) brightness(0.76); }
-.sc.is-soon .sc-pic::after{
-  box-shadow: inset 0 0 0 1px oklch(0.84 0.12 84 / 0.34);
-  background: linear-gradient(to top, oklch(0.08 0.01 55 / 0.94) 0%, oklch(0.08 0.01 55 / 0.74) 30%, oklch(0.08 0.01 55 / 0.26) 58%, transparent 80%);
-}
 .sq.is-soon .pic::after{
   background: linear-gradient(to top, oklch(0.08 0.01 55 / 0.88) 0%, oklch(0.08 0.01 55 / 0.22) 52%, oklch(0.08 0.01 55 / 0.42) 100%);
 }
-.sc.is-soon .badge, .sq.is-soon .badge{
+.sq.is-soon .badge{
   background: oklch(0.14 0.01 60 / 0.76); color: oklch(0.92 0.015 85);
   border: 1px solid oklch(1 0 0 / 0.16);
 }
@@ -1734,16 +1747,7 @@ body.building .top{ display: none; }
   font-family: var(--f-title); font-weight: 700; font-size: var(--fs-small); line-height: 1.3; letter-spacing: 0.015em;
   white-space: nowrap;
 }
-/* כרטיס צר (טלפון, או מחשב כשהלוח "מתנגן עכשיו" פתוח) */
-@container (max-width: 200px){ .sc-pic .badge{ top: 6px; inset-inline-start: 6px; padding: 1px 6px; letter-spacing: 0; } }
-/* מחשב בלבד, כשהלוח "מתנגן עכשיו" פתוח: הכרטיסים צרים מאוד, והכותרת נכנסת בין התג לכפתור. בלי ההגבלה הכלל תופס גם את כרטיס הפרשה בטלפון ומקטין רק אותו */
-@media (min-width: 761px){ @container (max-width: 168px){
-  .sc-pic .sc-t{ inset-inline: 8px; bottom: 6px; font-size: 1rem; line-height: 1.08; }
-  .sc:not(.is-soon) .sc-pic .sc-t{ padding-inline-end: 32px; }
-  .sc-pic .sc-play{ width: 28px; height: 28px; bottom: 6px; inset-inline-end: 6px; }
-} }
-@container (max-width: 152px){ .sc-pic .badge{ padding: 1px 4px; inset-inline-start: 4px; } }
-.sc-soon::before, .soon-pill::before{
+.sc-soon::before, .soon-pill::before, .dp-wait .dp-k::before{
   content: ""; width: 5px; height: 5px; flex: none;
   background: oklch(0.85 0.125 84);
   transform: rotate(45deg);
@@ -1764,24 +1768,6 @@ body.building .top{ display: none; }
   backdrop-filter: blur(8px);
   color: oklch(0.96 0.02 85);
   font-family: var(--f-title); font-weight: 700; font-size: 1rem; letter-spacing: 0.015em;
-}
-
-/* טלפון: הכל במסך הראשון */
-@media (max-width: 760px){
-  .shelf-head{ margin-bottom: 8px; }
-  /* כרטיס המשנה גדול מכרטיס הפרשה, והתמונה זזה שמאלה, כדי שהתגית לא תכסה אותה (דניאל, 23.12). שני הכרטיסים באותו גובה */
-  .shelf{ grid-template-columns: minmax(0, 1.2fr) minmax(138px, 1fr); grid-template-rows: auto auto; gap: 8px 10px; }
-  .sc{ grid-row: span 2; grid-template-rows: subgrid; }
-  .sc-pic{ aspect-ratio: auto; }
-  .sc:first-child .sc-pic{ aspect-ratio: 8 / 7; }
-  .sc:first-child .sc-pic img{ object-position: 100% 50%; }
-  .sc-t{ inset-inline: 10px; bottom: 9px; font-size: clamp(1.06rem, 0.4rem + 3.75vw, 1.65rem); }
-  .sc:not(.is-soon) .sc-t{ padding-inline-end: 38px; }
-  .sc-play{ width: 32px; height: 32px; bottom: 8px; inset-inline-end: 8px; }
-  .sc-play .i{ width: 13px; height: 13px; }
-  .sc .badge{ padding: 0 6px; top: 6px; inset-inline-start: 6px; font-size: 13px; letter-spacing: 0; }
-  .sc.is-soon .sc-pic{ gap: 5px; padding: 0 10px 9px; }
-  .sc.is-soon .sc-soon{ gap: 7px; font-size: 15px; }
 }
 
 @media (max-width: 760px){
@@ -2290,7 +2276,7 @@ body.has-bar .inv{ bottom: calc(var(--bar-h) + 24px); }
 }
 body{font-family:var(--f-ui);letter-spacing:normal}
 button,input,textarea,select{font-family:inherit}
-h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:balance}
+h1,h2,h3,.bb-title,.page-title,.dp-t,.pic-title{letter-spacing:normal;text-wrap:balance}
 .bb-title,.hero h1,.page-title,.week h2{font-family:var(--f-title);font-weight:700;line-height:1.12}
 .ep-head h2,.row h2,.feedback-head h2{font:700 var(--fs-section)/1.22 var(--f-title)}
 /* כותרת דף הבית (דניאל, 23.12, הצעה 2): שורה אחת גדולה, "ולדומירסקי" בזהב, וקו דק מתחת. ביום הזהב מקבל קצה כהה דק כדי שייקרא על השמיים */
@@ -2305,10 +2291,9 @@ h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:
 /* בטלפון הכותרת על עננים בהירים, ולכן הזהב שם כהה יותר */
 @media (max-width: 760px){ :root[data-theme="day"] .sys .sys-title span{ filter: brightness(0.8) saturate(1.12) drop-shadow(0 1px 1px oklch(0.35 0.06 65 / 0.3)); } }
 .ep-body b,.cv-t{line-height:1.3}
-.sc-t{line-height:1.14}
 .ep-body p:not(.wait),.bart-p{font:400 var(--fs-reading)/1.72 var(--f-title);text-wrap:pretty}
 .yt-t,.ct-tk-msg,.ct-tk-ans p{font:400 var(--fs-body)/var(--leading-copy) var(--f-ui);text-wrap:pretty}
-.sc-cap,.ep-body b span,.ct-tk-meta small,.ct-tk-ans small{font:400 var(--fs-meta)/1.4 var(--f-ui)}
+.ep-body b span,.ct-tk-meta small,.ct-tk-ans small{font:400 var(--fs-meta)/1.4 var(--f-ui)}
 .camp{
   position: relative; isolation: isolate; overflow: hidden; container-type: inline-size;
   width: min(640px, calc(100% - 2 * var(--gutter, 12px))); height: 268px; margin: 22px auto;
@@ -2695,7 +2680,7 @@ h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:
    הערכים לא חורגים מחצי הרווח בין שכנים, כדי ששני שטחים לא יעלו זה על זה.
    ========================================================================== */
 :is(.brand, .row-head a, .up-link, .kick-link, .chip, .theme-btn, .contact-trigger, .more, .fabmini, .season, .qrm, .bact .lnk, .buildbar .bx, .yt-more-btn, .yt-send, .yt-un, .yt-sorts button, .yt-acts button, .inb-pill, .camp-nav button)::after,
-.profile-trigger::after, .ep-cmt::after, .sc-play::after, .camp .camp-x::after, .camp .camp-link::before{ content: ""; position: absolute; inset: var(--hit, 0px); }
+.profile-trigger::after, .ep-cmt::after, .nw-play::after, .camp .camp-x::after, .camp .camp-link::before{ content: ""; position: absolute; inset: var(--hit, 0px); }
 :is(.brand, .row-head a, .up-link, .kick-link, .chip, .theme-btn, .contact-trigger, .more, .season, .qrm, .bact .lnk, .buildbar .bx, .yt-more-btn, .yt-send, .yt-un, .yt-sorts button, .yt-acts button, .inb-pill, .camp-nav button){ position: relative; }
 .brand{ --hit: -9px 0px; }
 .row-head a{ --hit: -12px -8px; }
@@ -2705,7 +2690,7 @@ h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:
 .profile-trigger{ --hit: -4px -5px -4px -3px; }
 .theme-btn, .contact-trigger{ --hit: -4px -3px; }
 #themeBtn{ --hit: -4px -3px -4px -5px; }
-.sc-play, .fabmini{ --hit: -6px; }
+.fabmini{ --hit: -6px; }
 .ep-cmt, .more{ --hit: -3px; } .ep-cmt.has-comments{ --hit: -5px -3px; }
 .season{ --hit: -4px 0px; }
 .camp .camp-x{ --hit: -9px; } .camp-nav button{ --hit: -8px 0px; } .camp .camp-link{ --hit: -4px 0px; }
@@ -2713,6 +2698,5 @@ h1,h2,h3,.bb-title,.page-title,.sc-t,.pic-title{letter-spacing:normal;text-wrap:
 .yt-sorts button{ --hit: -4px -3px; } .yt-acts button, .yt-un{ --hit: -3px 0px; } .inb-pill{ --hit: -2px 0px -5px; }
 .qrm{ --hit: -4px -1px; }
 .bact .lnk{ --hit: -12px -7px; }
-@media (max-width: 760px){ .sc-play{ --hit: -9px; } }
 @media (max-width: 479px){ #top:has(> .install-btn:not([hidden])) :is(.profile-trigger, .theme-btn, .contact-trigger){ --hit: -6px -2px; } #top:has(> .install-btn:not([hidden])) .brand{ --hit: -13px 0px; } }
 @media (max-width: 355px){ .top-chips .chip{ --hit: -5px -2px; } }

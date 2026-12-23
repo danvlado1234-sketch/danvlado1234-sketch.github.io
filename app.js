@@ -317,12 +317,21 @@
   // רקע דף הבית: בינתיים הצילום של הרב בשיעור (דניאל, 14.10). null = קיר הכריכות
   // ביום — הגרסה החתוכה (הרקע שלה נמס לתוך השמיים); בלילה — הצילום המלא. applyTheme מחליף כשעוברים מצב.
   const HERO_PHOTO = () => document.documentElement.dataset.theme === 'day' ? PHOTO('rabbi-crop', 900) : PHOTO('rabbi', 1600);
-  // דף הבית (דניאל, 22.11): בלי קוביות. כותרת, שם הרב, משפט אחד עם המספר, ומדף "עכשיו באתר": המשנה האחרונה ופרשת השבוע.
-  // נבחר מתוך שלושה כיוונים בסטודיו (design-studio/projects/shiurim/DIRECTION.md). הכל במסך הראשון, הגלריה מציצה מתחת.
+  // דף הבית: כותרת, שם הרב, שורת המספר, ו"עכשיו באתר" (כיוון ד, דניאל 23.12): הפרשה תמונה גדולה, והמשנה דף לימוד קטן עם מילות הפתיחה שלה.
+  // ההחלטות: design-studio/projects/shiurim/DIRECTION.md. בטלפון שני הכרטיסים במסך הראשון.
   // תגית כרטיס המשנה בראש דף הבית: "מסכת חדשה" רק במשנה הראשונה של מסכת שזה עתה התחילה; משם ואילך "המשנה היומית".
   const mishnaHeroBadge = (it, seriesItems = []) =>
     it && it.perek === 1 && it.nums?.[0] === 1 && seriesItems.length > 0 && seriesItems.every(x => x.perek === 1 && x.nums?.[0] === 1)
       ? 'מסכת חדשה' : 'המשנה היומית';
+  // מילות הפתיחה של המשנה לכרטיס: חותכים בסימן פיסוק, עד כשתי שורות
+  const letters = s => s.replace(/[\u0591-\u05C7]/g, '').length;
+  const opening = t => {
+    const s = t.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim(); let o = '';
+    for (const part of s.match(/[^,.:;?—]+[,.:;?—]*\s*/g) || []) { if (letters(o + part) > 48) break; o += part; }
+    if (letters(o) < 12) { o = ''; for (const w of s.split(' ')) { if (letters(o + w) > 44) break; o += w + ' '; } }
+    o = o.trim();
+    return o.length < s.length && !o.endsWith('?') ? o.replace(/[\s,:;—.]+$/, '') + '…' : o;
+  };
   function systemHero(latestP, latestM) {
     const g = groups[weekParasha.name], pit = g ? g.items[0] : latestP;
     // השיעור על הפרשה עולה כל שבוע לקראת סוף השבוע; עד אז הכרטיס נשאר עם תמונת הפרשה, בלי כפתור.
@@ -340,24 +349,28 @@
       // בלי מקפים: משנה אחת "ג", שתיים "ג, ד", יותר "ג עד ה"
       const ns = latestM.nums.map(heb), range = ns.length < 3 ? ns.join(', ') : `${ns[0]} עד ${ns[ns.length - 1]}`;
       const mBadge = mishnaHeroBadge(latestM, masechet[latestM.masechet]?.items);
-      mCard = `<a class="sc" href="${seriesHref(latestM)}"><div class="sc-pic"><img src="${IMG(artOf(latestM), 640, 360)}" alt=""><span class="badge">${mBadge}</span><span class="sc-t">${esc(`${latestM.masechet} ${heb(latestM.perek)}, ${range}`)}</span>${playBtn(latestM.id, 'sc-play')}</div><span class="sc-cap">${ago(latestM.date)}</span></a>`;
+      mCard = `<a class="dm" href="${seriesHref(latestM)}"><span class="dm-tx"><span class="dm-k">${mBadge}</span><q class="dm-q" data-q></q><span class="dm-c"><b>${esc(`${latestM.masechet} ${heb(latestM.perek)}, ${range}`)}</b><span><i> · </i>${ago(latestM.date)}</span></span></span><span class="dm-pic"><img src="${IMG(artOf(latestM), 400, 400)}" alt=""></span>${playBtn(latestM.id, 'nw-play')}</a>`;
+      // הטקסט מגיע מספריא אחרי שהדף כבר מוצג. אם לא הגיע, הכרטיס מציג את שם המשנה בגדול
+      queueMicrotask(() => sefariaPerek(latestM.masechet, latestM.perek).then(x => {
+        const q = $('[data-q]'), t = x?.[latestM.nums[0] - 1]; if (!q) return;
+        if (t) { q.textContent = opening(t); q.classList.add('on'); } else q.closest('.dm').classList.add('no-q');
+      }));
     }
     const wl = weekLessons(), multi = wl.length > 1;
     const weekYear = hebYearOf(weekParasha.date);
     const isOldWeek = !!(g && weekYear && g.items[0].year !== weekYear);
     const yrTag = isOldWeek ? `${esc(gersh(g.items[0].year))} · ` : '';
     const pSub = g ? `${multi ? (wl.length === 2 ? 'שני שיעורים' : nLessons(wl.length)) + ' · ' : ''}${yrTag}שבת ${esc(hebDate(weekParasha.date))}` : 'השיעור יעלה לקראת\u00A0שבת';
-    // כשיש שני שיעורים לפרשת השבוע — הכרטיס שומר על סמל ההפעלה למעלה ומציג "השבוע · 2 שיעורים", ולחיצה פותחת את דף השיעורים שעלו השבוע
-    const pBadge = multi ? `השבוע · ${nLessons(wl.length)}` : 'השבוע';
-    const pPlay = multi ? `<span class="sc-play" aria-hidden="true">${icon('play')}</span>` : g ? playBtn(g.items[0].id, 'sc-play') : '';
-    const pCard = `<a class="sc${g ? '' : ' is-soon'}" href="${multi ? pHref + '/week' : pHref}"><div class="sc-pic"><img src="${IMG(pArt, 640, 360)}" alt=""><span class="badge">${pBadge}</span>${g ? pPlay : '<span class="sc-soon">יעלה בקרוב</span>'}<span class="sc-t">${pName}</span></div><span class="sc-cap">${pSub}</span></a>`;
+    // כמה שיעורים לפרשת השבוע: לחיצה (גם על סמל ההפעלה) פותחת את דף השיעורים שעלו השבוע
+    const pPlay = multi ? `<span class="nw-play" aria-hidden="true">${icon('play')}</span>` : g ? playBtn(g.items[0].id, 'nw-play') : '';
+    const pCard = `<a class="dp${g ? '' : ' dp-wait'}" href="${multi ? pHref + '/week' : pHref}"><img src="${IMG(pArt, 1000, 700)}" alt=""><span class="dp-tx"><span class="dp-k">${g ? 'פרשת השבוע' : 'יעלה בקרוב'}</span><b class="dp-t">${pName}</b><span class="dp-c">${pSub}</span></span>${pPlay}</a>`;
     return `<section class="sys has-photo">
       <img class="sys-photo" src="${HERO_PHOTO()}" alt="" fetchpriority="high">
       <div class="sys-in">
         <h1 class="sys-title">שיעורי הרב <span>ולדומירסקי</span></h1>
         <p class="sys-by">הרה״ג רבי יצחק ולדומירסקי שליט״א</p>
-        <p class="sys-sub"><b class="num">${items.length}</b>\u00A0שיעורים במשנה, בפרשת השבוע, במועדים ובעיון, פתוחים לכל אחד להאזנה וללימוד.</p>
-        <div class="now"><div class="shelf-head">עכשיו באתר</div><div class="shelf">${mCard}${pCard}</div></div>
+        <p class="sys-sub"><b class="num">${items.length}</b>\u00A0שיעורים פתוחים להאזנה וללימוד</p>
+        <div class="now"><h2 class="shelf-head">עכשיו באתר</h2><div class="nws">${pCard}${mCard}</div></div>
       </div></section>`;
   }
   const coverHTML = it => `<img src="${IMG(artOf(it), 120, 120)}" alt="">`;
@@ -438,13 +451,13 @@
     const want = k => filter === 'all' || filter === k;
     if (filter !== 'all') return sectionPage(filter);
     let html = '';
-    html += systemHero(latestP, latestM);
+    html += systemHero(latestP, latestM) + '<div class="calm">';
     html += row('המשך האזנה', cont.filter(i => filter === 'all' || (filter === 'm' ? i.kind === 'm' : filter === 'i' ? i.iyun : i.kind === 'p' && !i.iyun)).map(i => wideCard(i, { showProg: true })));
-    html += promoBoard();
     // כל שיעור שעלה ב־7 הימים האחרונים מקבל כרטיס משלו (מהחדש לישן), בלי השיעורים שכבר מוצגים למעלה ב"עכשיו באתר"
     const heroIds = new Set([latestM?.id, ...weekLessons().map(i => i.id)].filter(Boolean));
     const freshCards = fresh.filter(i => !heroIds.has(i.id));
     html += row('חדש השבוע', freshCards.map(it => wideCard(it)));
+    html += promoBoard();
     if (want('m')) html += row('סדרות המשנה', recorded.map(posterCard), ['כל ששת הסדרים', '#/search']);
     if (want('p')) for (const b of [...books].sort((x, y) => { const last = k => pItems.filter(i => !i.moed && !i.iyun && i.book === k).reduce((m, i) => (i.date || '') > m ? i.date : m, ''); return last(y).localeCompare(last(x)); })) {
       const gs = PARASHA_ORDER.filter(t => groups[t] && groups[t].book === b).map(t => groups[t]);
@@ -454,7 +467,7 @@
     if (want('p') || want('i')) html += row('עיון', iyunAll().map(iyunCard), ['לכל העיונים', '#/iyun']);
     if (filter === 'm') for (const [s, ms] of SEDARIM) { const r = ms.filter(m => masechet[m]); if (r.length) html += row(`סדר ${s}`, ms.map(posterCard)); }
     if (want('m')) html += `<section class="row"><div class="row-head"><h2>ששת סדרי משנה</h2></div>${tiles()}</section>`;
-    return html;
+    return html + '</div>';
   }
 
   const txtCache = {};
@@ -1072,6 +1085,9 @@
   function onScroll() {
     const y = matchMedia('(min-width:1024px)').matches ? $('#main').scrollTop : window.scrollY;
     top.classList.toggle('is-solid', y > 40);
+    // בדף הבית השם מופיע בסרגל רק אחרי שהכותרת הגדולה נגללה
+    const t = $('.sys-title');
+    document.documentElement.classList.toggle('at-hero', !!t && t.getBoundingClientRect().bottom > 100);
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   $('#main').addEventListener('scroll', onScroll, { passive: true });
