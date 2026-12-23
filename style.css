@@ -1654,7 +1654,7 @@ body.building .top{ display: none; }
 .now{ margin-top: clamp(22px, 4vh, 36px); }
 
 /* כמו שורה ראשונה בנטפליקס: אותה שפה כמו הכרטיסים שמתחת, כך שהפתיחה זורמת ישר לגלריה */
-.shelf-head{ font-family: var(--f-ui); font-weight: 700; font-size: var(--fs-row); margin-bottom: 10px; text-shadow: 0 1px 12px oklch(0 0 0 / 0.5); }
+.shelf-head{ font-family: var(--f-title); font-weight: 700; font-size: var(--fs-row); margin-bottom: 10px; text-shadow: 0 1px 12px oklch(0 0 0 / 0.5); }
 .shelf{ --card: 300px; display: grid; grid-template-columns: repeat(2, minmax(0, var(--card))); gap: clamp(8px, 1.1vw, 16px); }
 @media (min-width: 1440px){ .shelf{ --card: 330px; } }
 /* מחשב וטאבלט, יום: עמודת הטקסט צרה (הצילום לצידה), ולכן המדף נמשך אל מתחת לצילום, במקום שבו הוא כבר נמס לשמיים. כך הכרטיסים בגודל מלא בכל רוחב (דניאל, 23.12) */
@@ -1736,12 +1736,12 @@ body.building .top{ display: none; }
 }
 /* כרטיס צר (טלפון, או מחשב כשהלוח "מתנגן עכשיו" פתוח) */
 @container (max-width: 200px){ .sc-pic .badge{ top: 6px; inset-inline-start: 6px; padding: 1px 6px; letter-spacing: 0; } }
-/* מחשב, כשהלוח "מתנגן עכשיו" פתוח: הכרטיסים צרים מאוד, והכותרת נכנסת בין התג לכפתור */
-@container (max-width: 168px){
+/* מחשב בלבד, כשהלוח "מתנגן עכשיו" פתוח: הכרטיסים צרים מאוד, והכותרת נכנסת בין התג לכפתור. בלי ההגבלה הכלל תופס גם את כרטיס הפרשה בטלפון ומקטין רק אותו */
+@media (min-width: 761px){ @container (max-width: 168px){
   .sc-pic .sc-t{ inset-inline: 8px; bottom: 6px; font-size: 1rem; line-height: 1.08; }
   .sc:not(.is-soon) .sc-pic .sc-t{ padding-inline-end: 32px; }
   .sc-pic .sc-play{ width: 28px; height: 28px; bottom: 6px; inset-inline-end: 6px; }
-}
+} }
 @container (max-width: 152px){ .sc-pic .badge{ padding: 1px 4px; inset-inline-start: 4px; } }
 .sc-soon::before, .soon-pill::before{
   content: ""; width: 5px; height: 5px; flex: none;
@@ -1768,19 +1768,19 @@ body.building .top{ display: none; }
 
 /* טלפון: הכל במסך הראשון */
 @media (max-width: 760px){
-  .shelf-head{ font-size: var(--fs-body); margin-bottom: 8px; }
+  .shelf-head{ margin-bottom: 8px; }
   /* כרטיס המשנה גדול מכרטיס הפרשה, והתמונה זזה שמאלה, כדי שהתגית לא תכסה אותה (דניאל, 23.12). שני הכרטיסים באותו גובה */
   .shelf{ grid-template-columns: minmax(0, 1.2fr) minmax(138px, 1fr); grid-template-rows: auto auto; gap: 8px 10px; }
   .sc{ grid-row: span 2; grid-template-rows: subgrid; }
   .sc-pic{ aspect-ratio: auto; }
   .sc:first-child .sc-pic{ aspect-ratio: 8 / 7; }
   .sc:first-child .sc-pic img{ object-position: 100% 50%; }
-  .sc-t{ inset-inline: 10px; bottom: 9px; font-size: clamp(1.06rem, 0.4rem + 8.4cqi, 1.65rem); }
+  .sc-t{ inset-inline: 10px; bottom: 9px; font-size: clamp(1.06rem, 0.4rem + 3.75vw, 1.65rem); }
   .sc:not(.is-soon) .sc-t{ padding-inline-end: 38px; }
   .sc-play{ width: 32px; height: 32px; bottom: 8px; inset-inline-end: 8px; }
   .sc-play .i{ width: 13px; height: 13px; }
   .sc .badge{ padding: 0 6px; top: 6px; inset-inline-start: 6px; font-size: 13px; letter-spacing: 0; }
-  .sc.is-soon .sc-pic{ gap: 2px; padding: 0 10px 9px; }
+  .sc.is-soon .sc-pic{ gap: 5px; padding: 0 10px 9px; }
   .sc.is-soon .sc-soon{ gap: 7px; font-size: 15px; }
 }
 
