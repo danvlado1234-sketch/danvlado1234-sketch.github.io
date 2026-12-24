@@ -53,6 +53,8 @@
   const FALLBACK = 'gen:daybg-sky';
   // שלט/כותרת רחבה: גרסה רחבה שנוצרה, אם יש; אחרת הכריכה
   const HERO = (a, w = 1800) => a.startsWith('gen:') && (window.GENW || []).includes(a.slice(4)) ? genImg('wide-' + a.slice(4), w) : IMG(a, w);
+  // כמה פיקסלים אמיתיים צריך לרוחב הזה במסך הזה. מקטינים תמונה רק כשהיא נשארת חדה
+  const need = css => css * (window.devicePixelRatio || 1);
   const MART = {}; // כריכות מסכתות (נפרד: "שבועות" ו"ראש השנה" הם גם מסכת וגם מועד)
   for (const [k, id] of Object.entries(window.GEN || {})) {
     if (k.startsWith('סדר:')) SEDER_ART[k.slice(4)] = 'gen:' + id; else if (k.startsWith('מסכת:')) MART[k.slice(5)] = 'gen:' + id; else ART[k] = 'gen:' + id;
@@ -150,12 +152,19 @@
 
   // ---------- תאריכים ----------
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const days = d => d ? Math.round((today - new Date(d + 'T00:00:00')) / 864e5) : 9999;
+  const FMT_HEB_DATE = (() => { try { return new Intl.DateTimeFormat('he-u-ca-hebrew', { day: 'numeric', month: 'long' }); } catch { return null; } })();
+  const FMT_HEB_YEAR = (() => { try { return new Intl.DateTimeFormat('he-u-ca-hebrew', { year: 'numeric' }); } catch { return null; } })();
+  const daysCache = new Map();
+  const days = d => { if (!d) return 9999; let v = daysCache.get(d); if (v === undefined) { v = Math.round((today - new Date(d + 'T00:00:00')) / 864e5); daysCache.set(d, v); } return v; };
   const MONTHS = ['בינואר','בפברואר','במרץ','באפריל','במאי','ביוני','ביולי','באוגוסט','בספטמבר','באוקטובר','בנובמבר','בדצמבר'];
   // מעל שבוע — תאריך עברי ("עלה בי״ט בכסלו"); לפני כמעט שנה ויותר — גם השנה, כדי שלא ייראה כמו השנה הזו
-  const rel = d => { const n = days(d); if (!d) return ''; if (n <= 0) return 'עלה היום'; if (n === 1) return 'עלה אתמול'; if (n === 2) return 'עלה לפני יומיים'; if (n < 7) return `עלה לפני ${n}\u00A0ימים`;
-    const x = new Date(d + 'T12:00:00'), h = hebDate(x), y = hebYearOf(x);
-    return h ? `עלה ב${h}${y && n > 330 ? '\u00A0' + gersh(y) : ''}` : `עלה בתאריך ${x.getDate()} ${MONTHS[x.getMonth()]}`; };
+  const relCache = new Map();
+  const rel = d => { if (!d) return ''; let hit = relCache.get(d); if (hit !== undefined) return hit;
+    const n = days(d);
+    if (n <= 0) hit = 'עלה היום'; else if (n === 1) hit = 'עלה אתמול'; else if (n === 2) hit = 'עלה לפני יומיים'; else if (n < 7) hit = `עלה לפני ${n}\u00A0ימים`;
+    else { const x = new Date(d + 'T12:00:00'), h = hebDate(x), y = hebYearOf(x);
+      hit = h ? `עלה ב${h}${y && n > 330 ? '\u00A0' + gersh(y) : ''}` : `עלה בתאריך ${x.getDate()} ${MONTHS[x.getMonth()]}`; }
+    relCache.set(d, hit); return hit; };
   const maxDate = items.reduce((m, i) => (i.date || '') > m ? i.date : m, '');
   const isNew = it => it.date && days(it.date) <= 7;
 
@@ -178,7 +187,7 @@
   // ---------- כרטיסים ----------
   const wideCard = (it, { showProg } = {}) => `
     <a class="wide" href="${seriesHref(it)}" data-play="${esc(it.id)}" aria-label="${esc(fullName(it))}">
-      <div class="pic"><img loading="lazy" src="${IMG(artOf(it), 640, 360)}" alt="">
+      <div class="pic"><img loading="lazy" decoding="async" fetchpriority="low" src="${IMG(artOf(it), 640, 360)}" alt="">
         ${isNew(it) && !showProg ? '<span class="badge">חדש</span>' : ''}
         <span class="pic-title">${esc(seriesName(it))}<small>${esc(epName(it))}</small></span>
         <span class="over"><span>${icon('play')}</span></span>
@@ -189,13 +198,13 @@
   const remain = id => { const p = prog[id]; const s = Math.max(0, (p[1] - p[0]) | 0); return s >= 60 ? `${Math.round(s / 60)} דק׳` : `${s} שנ׳`; };
   // "משנה חדשה" רק במסכת שלומדים עכשיו: זו שהמשנה האחרונה שעלתה שייכת לה, אם עלתה בשבוע האחרון. מסכת שהסתיימה חוזרת לשם הסדר (23.12)
   const newestOf = list => [...list].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.perek - a.perek || b.nums[0] - a.nums[0])[0];
-  const nowMasechet = (it => it && days(it.date) <= 7 ? it.masechet : '')(newestOf(mItems));
+  let nowMasechet = (it => it && days(it.date) <= 7 ? it.masechet : '')(newestOf(mItems));
   const posterCard = name => {
     const s = masechet[name];
     const art = mArt(name) || SEDER_ART[sederOf[name]];
     const sub = s ? nLessons(s.items.length) : 'טרם הוקלט';
     return `<a class="poster${s ? '' : ' is-empty'}" href="#/m/${encodeURIComponent(name)}" aria-label="מסכת ${esc(name)}">
-      <div class="pic"><img loading="lazy" src="${IMG(art, 420, 630)}" alt="">
+      <div class="pic"><img loading="lazy" decoding="async" fetchpriority="low" src="${IMG(art, 420, 630)}" alt="">
         ${s && name === nowMasechet ? '<span class="badge">משנה חדשה</span>' : `<span class="seder">${esc(sederOf[name])}</span>`}
         <span class="pic-title">${esc(name)}<small>${sub}</small></span></div></a>`;
   };
@@ -207,7 +216,7 @@
     const n = nLessons(its.length);
     const sub = g.moed ? `${MOED_MONTH[g.title] || ''} · ${n}` : iy ? `חומש ${g.book} · ${n}` : `${gersh(it.year)}${its.length > 1 ? ` · ${n}` : ''}`;
     return `<div class="sq-wrap"><a class="sq" href="#/${iy ? 'iyun' : 'p'}/${encodeURIComponent(g.title)}" aria-label="${esc(name)}">
-      <div class="pic"><img loading="lazy" src="${IMG((iy ? iyArt(g.title) : ART[g.title]) || FALLBACK, 400, 400)}" alt="">
+      <div class="pic"><img loading="lazy" decoding="async" fetchpriority="low" src="${IMG((iy ? iyArt(g.title) : ART[g.title]) || FALLBACK, 400, 400)}" alt="">
         ${!g.moed && g.title === weekParasha.name ? '<span class="badge">השבוע</span>' : its.some(isNew) ? '<span class="badge">חדש</span>' : ''}
         <span class="pic-title">${esc(g.moed ? name : g.title)}</span>
         <button class="fabmini" data-play="${esc(it.id)}" aria-label="${esc(playLbl(it))}">${icon('play')}</button></div>
@@ -221,11 +230,12 @@
   const hasIyun = t => iyItems(t).length > 0;
   const iyunSq = g => squareCard(g, true);
   const MOED_LEN = { 'ראש השנה': 2, 'סוכות': 7, 'חנוכה': 8, 'פסח': 7 };
+  const distCache = new Map();
   const moedDist = m => {
     let best = 99999; const len = MOED_LEN[m] || 1;
     for (const [d, name] of MOED_DATES) {
       if (name !== m) continue;
-      const df = Math.round((new Date(d + 'T00:00:00') - today) / 864e5), end = df + len - 1;
+      const df = -days(d), end = df + len - 1;
       const v = df <= 0 && end >= 0 ? 0 : df > 0 ? df : -end + 7;
       if (v < best) best = v;
     }
@@ -236,24 +246,26 @@
     let best = 99999;
     for (const [d, name] of SHABBATOT) {
       if (name !== p) continue;
-      const df = Math.round((new Date(d + 'T00:00:00') - today) / 864e5);
+      const df = -days(d);
       const v = df >= 0 && df < 7 ? 0 : df > 0 ? df : -df + 7;
       if (v < best) best = v;
     }
     return best;
   };
-  const iyunDist = t => ALL_MOADIM.includes(t) ? moedDist(t) : parashaDist(t);
-  const iyunMoadim = () => [...ALL_MOADIM, ...PARASHA_ORDER].filter(hasIyun).sort((a, b) => {
+  const iyunDist = t => { let v = distCache.get(t); if (v === undefined) { v = ALL_MOADIM.includes(t) ? moedDist(t) : parashaDist(t); distCache.set(t, v); } return v; };
+  let _iyunMoadim = null, _soloItems = null, _iyunAll = null, _seriesList = null;
+  const clearDerivedCaches = () => { _iyunMoadim = _soloItems = _iyunAll = _seriesList = null; };
+  const iyunMoadim = () => _iyunMoadim ||= [...ALL_MOADIM, ...PARASHA_ORDER].filter(hasIyun).sort((a, b) => {
     const d = iyunDist(a) - iyunDist(b);
     if (d) return d;
     const ia = MOED_NEXT.indexOf(a), ib = MOED_NEXT.indexOf(b);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || ALL_MOADIM.indexOf(a) - ALL_MOADIM.indexOf(b) || PARASHA_ORDER.indexOf(a) - PARASHA_ORDER.indexOf(b);
   });
-  const soloItems = () => pItems.filter(i => i.solo && (window.GENL || {})[i.id]).sort(iySort);
-  const iyunAll = () => [...soloItems(), ...iyunMoadim().flatMap(iyItems)]; // כל שיעורי העיון שמוצגים, לפי הסדר במדור
+  const soloItems = () => _soloItems ||= pItems.filter(i => i.solo && (window.GENL || {})[i.id]).sort(iySort);
+  const iyunAll = () => _iyunAll ||= [...soloItems(), ...iyunMoadim().flatMap(iyItems)]; // כל שיעורי העיון שמוצגים, לפי הסדר במדור
   const soloOf = t => !hasIyun(t) && soloItems().some(i => i.title === t); // קישור ישן לדף הפרשה בעיון (כמו במייל מ-22.12) — פותח את מדור העיון
   const soloSq = it => `<div class="sq-wrap"><a class="sq" href="#/iyun" data-play="${esc(it.id)}" aria-label="${esc(playLbl(it))}">
-      <div class="pic"><img loading="lazy" src="${IMG(artOf(it), 400, 400)}" alt="">
+      <div class="pic"><img loading="lazy" decoding="async" src="${IMG(artOf(it), 400, 400)}" alt="">
         ${isNew(it) ? '<span class="badge">חדש</span>' : ''}
         <span class="pic-title">${esc(gersh(it.iyun))}</span>
         <span class="fabmini" aria-hidden="true">${icon('play')}</span></div>
@@ -261,15 +273,30 @@
   const iyunGrid = () => `<div class="grid sq-grid">${soloItems().map(soloSq).join('')}${iyunMoadim().map(t => iyunSq(iyGroups[t])).join('')}</div>`;
   // דף הבית: כרטיס גדול לכל שיעור עיון, בתמונה שלו — גודל אחר משורות האריחים, כמו בנטפליקס (דניאל, 1.11). לחיצה — מנגנת
   const iyunCard = it => `<a class="iyun" href="${seriesHref(it)}" data-play="${esc(it.id)}" aria-label="${esc(playLbl(it))}">
-      <img loading="lazy" src="${IMG(artOf(it), 700, 700)}" alt="">
+      <img loading="lazy" decoding="async" fetchpriority="low" src="${IMG(artOf(it), need(360) <= 480 ? 480 : 700, 700)}" alt="">
       <q>${esc(gersh(it.iyun))}</q>
       <span class="meta"><span>${esc([seriesName(it), gersh(it.year)].join(' · '))}${it.pdf ? '<br>עם סיכום כתוב' : ''}</span><span class="playbtn" aria-hidden="true">${icon('play')}</span></span></a>`;
+  // הדפדפן מקדים גם כריכות שבקצה הרחוק של שורה אופקית. מקרבים לפי שני צירי הגלילה.
+  const covers = typeof IntersectionObserver !== 'undefined' && 'scrollMargin' in IntersectionObserver.prototype
+    ? new IntersectionObserver((entries, obs) => {
+        for (const { target: img, isIntersecting } of entries) {
+          if (!isIntersecting || !img.isConnected) continue;
+          img.src = img.dataset.cover;
+          obs.unobserve(img);
+        }
+      }, { rootMargin: '1200px 0px', scrollMargin: '1200px 320px' }) : null;
+  // בכניסה לאתר התמונות של ראש הדף יורדות ראשונות. כל השאר (כריכות למטה, תגובות, מטמון) מתחיל אחריהן, או אחרי 2.5 שניות
+  let headDone; const settled = new Promise(r => { headDone = r; });
+  function watchHead() {
+    const head = $$('.sys-photo, .dp img, .dm img', view).map(i => i.complete ? 0 : new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }));
+    Promise.race([Promise.all(head), new Promise(r => setTimeout(r, 2500))]).then(headDone);
+  }
   const row = (title, cards, more) => cards.length ? `
     <section class="row"><div class="row-head"><h2>${title}</h2>${more ? `<a href="${more[1]}">${more[0]}</a>` : ''}</div>
       <button class="row-nav prev" data-dir="1" aria-label="הקודמים">${icon('prev')}</button>
-      <div class="track">${cards.join('')}</div>
+      <div class="track">${covers ? cards.join('').replace(/(<img loading="lazy"[^>]*?) src=/g, '$1 data-cover=') : cards.join('')}</div>
       <button class="row-nav next" data-dir="-1" aria-label="הבאים">${icon('next')}</button></section>` : '';
-  const tile = (href, title, sub, tint, art) => `<a class="tile" href="${href}" style="--c:${tint}">${esc(title)}<small>${esc(sub)}</small><img loading="lazy" src="${IMG(art, 240, 240)}" alt=""></a>`;
+  const tile = (href, title, sub, tint, art) => `<a class="tile" href="${href}" style="--c:${tint}">${esc(title)}<small>${esc(sub)}</small><img loading="lazy" decoding="async" fetchpriority="low" src="${IMG(art, 240, 240)}" alt=""></a>`;
   const tiles = () => `<div class="tiles">${SEDARIM.map(([s, ms]) => {
     const n = ms.reduce((a, m) => a + (masechet[m]?.items.length || 0), 0);
     return tile(`#/seder/${encodeURIComponent(s)}`, `סדר ${s}`, n ? nLessons(n) : 'טרם הוקלט', SEDER_TINT[s], SEDER_ART[s]);
@@ -292,7 +319,7 @@
   }).join('')}${tile('#/moadim', 'מועדים', nLessons(pItems.filter(i => i.moed && !i.iyun).length), 'oklch(0.48 0.1 75)', ART['חנוכה'] || FALLBACK)}${tile('#/iyun', 'עיון · סוגיות', nLessons(iyunAll().length), 'oklch(0.42 0.07 170)', ART['סוכות'] || FALLBACK)}</div>`;
   const ghostSq = (name, title) => {
     const isWeek = name === weekParasha.name;
-    return `<div class="sq-wrap"><a class="sq ${isWeek ? 'is-soon' : 'is-empty'}" href="#/p/${encodeURIComponent(name)}" aria-label="${esc(title)}. ${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}"><div class="pic"><img loading="lazy" src="${IMG(ART[name] || FALLBACK, 400, 400)}" alt="">${isWeek ? `<span class="badge">השבוע</span><span class="sc-soon">יעלה בקרוב</span>` : ''}<span class="pic-title">${esc(MOED_NAME[name] || name)}</span></div><div class="cap"><b>${esc(title)}</b><span>${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}</span></div></a></div>`;
+    return `<div class="sq-wrap"><a class="sq ${isWeek ? 'is-soon' : 'is-empty'}" href="#/p/${encodeURIComponent(name)}" aria-label="${esc(title)}. ${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}"><div class="pic"><img loading="lazy" decoding="async" src="${IMG(ART[name] || FALLBACK, 400, 400)}" alt="">${isWeek ? `<span class="badge">השבוע</span><span class="sc-soon">יעלה בקרוב</span>` : ''}<span class="pic-title">${esc(MOED_NAME[name] || name)}</span></div><div class="cap"><b>${esc(title)}</b><span>${isWeek ? 'יעלה בקרוב' : 'טרם הוקלט'}</span></div></a></div>`;
   };
 
   // ---------- תצוגות ----------
@@ -350,7 +377,7 @@
       // בלי מקפים: משנה אחת "ג", שתיים "ג, ד", יותר "ג עד ה"
       const ns = latestM.nums.map(heb), range = ns.length < 3 ? ns.join(', ') : `${ns[0]} עד ${ns[ns.length - 1]}`;
       const mBadge = mishnaHeroBadge(latestM, masechet[latestM.masechet]?.items);
-      mCard = `<a class="dm" href="${seriesHref(latestM)}"><span class="dm-tx"><span class="dm-k">${mBadge}</span><q class="dm-q" data-q></q><span class="dm-c"><b>${esc(`${latestM.masechet} ${heb(latestM.perek)}, ${range}`)}</b><span><i> · </i>${ago(latestM.date)}</span></span></span><span class="dm-pic"><img src="${IMG(artOf(latestM), 400, 400)}" alt=""></span>${playBtn(latestM.id, 'nw-play')}</a>`;
+      mCard = `<a class="dm" href="${seriesHref(latestM)}"><span class="dm-tx"><span class="dm-k">${mBadge}</span><q class="dm-q" data-q></q><span class="dm-c"><b>${esc(`${latestM.masechet} ${heb(latestM.perek)}, ${range}`)}</b><span><i> · </i>${ago(latestM.date)}</span></span></span><span class="dm-pic"><img decoding="async" src="${IMG(artOf(latestM), need(116) <= 160 ? 160 : 400, 400)}" alt=""></span>${playBtn(latestM.id, 'nw-play')}</a>`;
       // הטקסט מגיע מספריא אחרי שהדף כבר מוצג. אם לא הגיע, הכרטיס מציג את שם המשנה בגדול
       queueMicrotask(() => sefariaPerek(latestM.masechet, latestM.perek).then(x => {
         const q = $('[data-q]'), t = x?.[latestM.nums[0] - 1]; if (!q) return;
@@ -364,7 +391,7 @@
     const pSub = g ? `${yrTag}שבת ${esc(hebDate(weekParasha.date))}${multi ? ` · <b>${wl.length === 2 ? 'שני שיעורים' : nLessons(wl.length)}</b>` : ''}` : 'השיעור יעלה לקראת\u00A0שבת';
     // כמה שיעורים לפרשת השבוע: המספר כתוב ליד התאריך. הפליי מנגן את הראשון (דניאל, 23.12: פליי במקום חץ), והלחיצה על הכרטיס פותחת את דף השיעורים שעלו השבוע
     const pPlay = g ? playBtn(g.items[0].id, 'nw-play') : '';
-    const pCard = `<a class="dp${g ? '' : ' dp-wait'}" href="${multi ? pHref + '/week' : pHref}"><img src="${IMG(pArt, 1000, 700)}" alt=""><span class="dp-tx"><span class="dp-k">פרשת השבוע</span><b class="dp-t">${pName}</b><span class="dp-c">${pSub}</span></span>${pPlay}</a>`;
+    const pCard = `<a class="dp${g ? '' : ' dp-wait'}" href="${multi ? pHref + '/week' : pHref}"><img src="${IMG(pArt, need(Math.min(innerWidth - 32, 440)) <= 720 ? 720 : 1000, 700)}" alt="" fetchpriority="high" decoding="async"><span class="dp-tx"><span class="dp-k">פרשת השבוע</span><b class="dp-t">${pName}</b><span class="dp-c">${pSub}</span></span>${pPlay}</a>`;
     return `<section class="sys has-photo">
       <img class="sys-photo" src="${HERO_PHOTO()}" alt="" fetchpriority="high">
       <div class="sys-in">
@@ -387,10 +414,10 @@
   const weekParasha = (() => { const t = new Date(today - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); const e = SHABBATOT.find(([d]) => d >= t) || SHABBATOT[SHABBATOT.length - 1];
     return { name: e[1], label: e[2] || e[1], date: new Date(e[0] + 'T12:00:00') }; })();
 
-  const hebDate = d => { try { const p = new Intl.DateTimeFormat('he-u-ca-hebrew', { day: 'numeric', month: 'long' }).formatToParts(d);
+  const hebDate = d => { try { if (!FMT_HEB_DATE) return ''; const p = FMT_HEB_DATE.formatToParts(d);
     const n = +p.find(x => x.type === 'day').value, m = p.find(x => x.type === 'month').value.replace(/^ב/, '');
     const g = heb(n); return `${g.length > 1 ? g.slice(0, -1) + '״' + g.slice(-1) : g + '׳'} ב${m}`; } catch { return ''; } };
-  const hebYearOf = d => { try { const y = +new Intl.DateTimeFormat('he-u-ca-hebrew', { year: 'numeric' }).format(d);
+  const hebYearOf = d => { try { if (!FMT_HEB_YEAR) return ''; const y = +FMT_HEB_YEAR.format(d);
     if (!Number.isFinite(y) || y < 5700 || y > 5799) return '';
     const tens = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'][((y % 100) / 10) | 0];
     const ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'][y % 10];
@@ -568,7 +595,7 @@
         <div id="eps">${eps.map((it, k) => `
           <div class="ep${nowId === it.id ? ' is-now' : ''}" data-play="${esc(it.id)}" data-queue="${esc(name)}" role="button" tabindex="0" aria-label="${esc(playLbl(it))}">
             <span class="ep-n">${it.nums.map(heb).join(' עד ')}</span>
-            <div class="pic"><img loading="lazy" src="${IMG(art, 400, 225)}" alt="" style="object-position:${(k * 37) % 100}% ${(k * 23 + 30) % 100}%">
+            <div class="pic"><img loading="lazy" decoding="async" src="${IMG(art, 400, 225)}" alt="" style="object-position:${(k * 37) % 100}% ${(k * 23 + 30) % 100}%">
               <span class="over"><span>${icon('play')}</span></span>${fracOf(it.id) > 0.02 ? `<span class="prog"><i style="width:${Math.round(fracOf(it.id) * 100)}%"></i></span>` : ''}</div>
             <div class="ep-body"><b>משנה ${it.nums.map(heb).join(' עד ')}<span>${rel(it.date)}</span></b><p class="wait" data-n="${it.nums.join(',')}">טוען את לשון המשנה…</p></div>
             ${moreBtn(it)}
@@ -639,7 +666,7 @@
       <div class="series"><div class="ep-head"><h2>השיעורים</h2><span>${g.items.length}</span></div>
       ${g.items.map((it, k) => `<div class="ep${nowId === it.id ? ' is-now' : ''}" data-play="${esc(it.id)}" role="button" tabindex="0" aria-label="${esc(playLbl(it))}">
           <span class="ep-n" style="font-size:1.6rem">${heb(k + 1)}</span>
-          <div class="pic"><img loading="lazy" src="${IMG(iy ? artOf(it) : art, 400, 225)}" alt="" style="object-position:${iy ? 50 : (k * 41) % 100}% 50%"><span class="over"><span>${icon('play')}</span></span>${fracOf(it.id) > 0.02 ? `<span class="prog"><i style="width:${Math.round(fracOf(it.id) * 100)}%"></i></span>` : ''}</div>
+          <div class="pic"><img loading="lazy" decoding="async" src="${IMG(iy ? artOf(it) : art, 400, 225)}" alt="" style="object-position:${iy ? 50 : (k * 41) % 100}% 50%"><span class="over"><span>${icon('play')}</span></span>${fracOf(it.id) > 0.02 ? `<span class="prog"><i style="width:${Math.round(fracOf(it.id) * 100)}%"></i></span>` : ''}</div>
           <div class="ep-body"><b>${esc(it.iyun && !iy ? 'עיון · ' + epName(it) : epName(it))}<span>${it.date ? rel(it.date) : esc(gersh(it.year))}</span></b>
             <p class="wait">${it.iyun ? (iy ? esc(gersh(it.year)) : `${esc(gersh(it.year))} · שיעור עיון`) : g.moed ? 'וורט לחג' : 'וורט על הפרשה'}${it.pdf ? ' · יש סיכום כתוב' : ''}</p></div>${moreBtn(it)}</div>`).join('')}</div>`;
   }
@@ -666,13 +693,13 @@
   const parashaBook = t => Object.keys(CHUMASH).find(b => CHUMASH[b].includes(t));
   const sumOf = ms => ms.reduce((a, m) => a + (masechet[m]?.items.length || 0), 0);
   const bookOf = b => pItems.filter(i => !i.moed && !i.iyun && i.book === b).length;
-  const seriesList = () => [
+  const seriesList = () => _seriesList ||= [
     ...SEDARIM.flatMap(([s, ms]) => ms.map(name => ({ k: 'm', name, in: s, n: masechet[name]?.items.length || 0 }))),
     ...PARASHA_ORDER.map(name => ({ k: 'p', name, in: parashaBook(name), n: groups[name]?.items.length || 0 })),
     ...ALL_MOADIM.map(name => ({ k: 'h', name, n: groups[name]?.items.length || 0 })),
     ...SEDARIM.map(([name, ms]) => ({ k: 'seder', name, n: sumOf(ms) })),
     ...BOOK_ORDER.map(name => ({ k: 'book', name, n: bookOf(name) })),
-  ];
+  ].map(x => ({ ...x, p: plain(x.name), b: bare(x.name) }));
   // מחזיר { hits: שיעורי משנה לפי פרק ומשנה (null אם לא חיפשו פרק), series: סדרות, iyun: שיעורי עיון, rest: מה שחיפשו בלי "מסכת"/"פרשת" }
   function lookup(raw) {
     const words = plain(raw).split(' '), kind = has(KINDS, words[0]) ? KINDS[words[0]] : null;
@@ -685,19 +712,20 @@
       if (name && p > 0 && n >= 0) hits = (masechet[name].perakim[p] || []).filter(i => !n || i.nums.includes(n));
     }
     const all = seriesList(), iyuns = !kind || kind === 'iyun' ? iyunAll() : [];
-    const find = f => {
+    const find = isBare => {
+      const f = isBare ? bare : plain, prop = isBare ? 'b' : 'p';
       const key = f(rest), toks = key.split(' ').filter(Boolean);
-      if (f === bare && key.length < 2) return { series: [], iyun: [] };
-      const fits = x => f(x.name).includes(key) || ` ${key} `.includes(` ${f(x.name)} `);
-      const rank = x => { const v = f(x.name); return (x.n ? 0 : 10) + (v === key ? 0 : v.startsWith(key) ? 1 : 2); }; // מה שהוקלט — לפני "טרם הוקלט"
+      if (isBare && key.length < 2) return { series: [], iyun: [] };
+      const fits = x => x[prop].includes(key) || ` ${key} `.includes(` ${x[prop]} `);
+      const rank = x => { const v = x[prop]; return (x.n ? 0 : 10) + (v === key ? 0 : v.startsWith(key) ? 1 : 2); }; // מה שהוקלט — לפני "טרם הוקלט"
       let series = kind === 'iyun' ? [] : all.filter(x => (!kind || x.k === kind) && fits(x));
       // "סדר קדשים" / "חומש בראשית" — גם מה שבתוכם
       if (kind === 'seder' || kind === 'book') series = [...series, ...all.filter(x => x.k === (kind === 'seder' ? 'm' : 'p') && series.some(s => s.name === x.in))];
       return { series: series.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]),
         iyun: iyuns.filter(it => { const t = f(`${it.iyun} ${seriesName(it)} ${it.words || ''}`); return toks.every(w => t.includes(w)); }) };
     };
-    let r = find(plain);
-    if (!r.series.length && !r.iyun.length) r = find(bare);
+    let r = find(false);
+    if (!r.series.length && !r.iyun.length) r = find(true);
     return { hits, rest, ...r };
   }
   // ---------- סוף התאמת השמות ----------
@@ -705,44 +733,44 @@
   // חיפוש במצב בניית רשימה: מחזיר שיעורים בודדים עם +. חיפוש רחב (סדר שלם) — 60 בכל פעם, עם כפתור להמשך
   const BUILD_STEP = 60;
   let buildMax = BUILD_STEP;
-  function buildLessons(q) {
-    const { hits, series, iyun } = lookup(q);
+  function buildLessons(q, pre) {
+    const { hits, series, iyun } = pre || lookup(q);
     if (hits) return { list: hits, known: hits.length > 0 };
     const list = [...series.flatMap(x => x.k === 'm' ? masechet[x.name]?.items || [] : x.k === 'p' || x.k === 'h' ? groups[x.name]?.items || [] : []), ...iyun];
     return { list: [...new Set(list)], known: series.length > 0 };
   }
-  function buildResults(q) {
+  function buildResults(q, pre) {
     if (!q) {
       const fresh = items.filter(i => i.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
       return `<section class="row" style="margin-top:0"><div class="row-head"><h2>עלו לאחרונה</h2></div><div class="results">${fresh.map(lessonRow).join('')}</div></section>
         <section class="row"><div class="row-head"><h2>לפי סדרה</h2></div>
-        <div class="results">${Object.values(masechet).map(s => `<a class="res" href="#/m/${encodeURIComponent(s.name)}"><img src="${IMG(mArt(s.name), 120, 120)}" alt=""><div><b>מסכת ${esc(s.name)}</b><span>${nLessons(s.items.length)}</span></div></a>`).join('')}
-        ${Object.values(groups).map(g => `<a class="res" href="#/p/${encodeURIComponent(g.title)}"><img src="${IMG(ART[g.title] || FALLBACK, 120, 120)}" alt=""><div><b>${esc(g.moed ? (MOED_NAME[g.title] || g.title) : 'פרשת ' + g.title)}</b><span>${nLessons(g.items.length)}</span></div></a>`).join('')}</div></section>`;
+        <div class="results">${Object.values(masechet).map(s => `<a class="res" href="#/m/${encodeURIComponent(s.name)}"><img loading="lazy" decoding="async" src="${IMG(mArt(s.name), 120, 120)}" alt=""><div><b>מסכת ${esc(s.name)}</b><span>${nLessons(s.items.length)}</span></div></a>`).join('')}
+        ${Object.values(groups).map(g => `<a class="res" href="#/p/${encodeURIComponent(g.title)}"><img loading="lazy" decoding="async" src="${IMG(ART[g.title] || FALLBACK, 120, 120)}" alt=""><div><b>${esc(g.moed ? (MOED_NAME[g.title] || g.title) : 'פרשת ' + g.title)}</b><span>${nLessons(g.items.length)}</span></div></a>`).join('')}</div></section>`;
     }
-    const { list, known } = buildLessons(q), left = list.length - buildMax;
+    const { list, known } = buildLessons(q, pre), left = list.length - buildMax;
     if (!list.length) return `<div class="results"><p class="note">${known ? `עוד לא הוקלטו שיעורים ב"${esc(q)}".` : `לא נמצא "${esc(q)}". נסו: ערכין ד · ברכות · נח · סוכות`}</p></div>`;
     return `<div class="results">${list.slice(0, buildMax).map(lessonRow).join('')}</div>${left > 0 ? `<button class="btn-new" type="button" data-moreres style="width:auto;padding:0 22px;margin:14px auto">הצגת עוד ${nLessons(Math.min(left, BUILD_STEP))} מתוך ${list.length}</button>` : ''}`;
   }
   // כמה תוצאות יש — נרשם ב-data-count על #res, לסטטיסטיקות. שדה ריק = 0
-  function countResults(q) {
-    q = q.trim();
-    if (!plain(q)) return 0;
-    if (building) return buildLessons(q).list.length;
-    const { hits, series, iyun } = lookup(q);
-    return (hits?.length ? 1 : 0) + series.length + iyun.length;
-  }
   function showResults() {
-    const v = $('#q').value, box = $('#res');
-    box.innerHTML = searchResults(v); box.dataset.count = countResults(v);
+    const raw = $('#q').value, q = plain(raw.trim()) ? raw.trim() : '', box = $('#res');
+    const pre = q ? lookup(q) : null;
+    if (building) {
+      box.innerHTML = buildResults(q, pre);
+      box.dataset.count = q ? buildLessons(q, pre).list.length : 0;
+      return;
+    }
+    box.innerHTML = searchResults(q, pre);
+    box.dataset.count = pre ? (pre.hits?.length ? 1 : 0) + pre.series.length + pre.iyun.length : 0;
   }
-  function searchResults(q) {
+  function searchResults(q, pre) {
     q = q.trim();
     if (!plain(q)) q = '';
-    if (building) return buildResults(q);
+    if (building) return buildResults(q, pre);
     // דף החיפוש — אריחי צבע בלי תמונות (החלטה 15.10): כלי ניווט מהיר, לא עוד קיר כריכות
     if (!q) return `<div class="plain-tiles"><section class="row" style="margin-top:0"><div class="row-head"><h2>משנה · ששת הסדרים</h2></div>${tiles()}</section>
       <section class="row"><div class="row-head"><h2>פרשת השבוע, מועדים ועיון</h2></div>${bookTiles()}</section></div>`;
-    const { hits, series, iyun } = lookup(q), out = [], hit = hits?.[0];
+    const { hits, series, iyun } = pre || lookup(q), out = [], hit = hits?.[0];
     const res = (href, art, name, sub) => `<a class="res" href="${href}"><img src="${IMG(art, 120, 120)}" alt=""><div><b>${esc(name)}</b><span>${esc(sub)}</span></div></a>`;
     if (hit) out.push(`<a class="res res-play" href="${seriesHref(hit)}" data-play="${esc(hit.id)}"><img src="${IMG(artOf(hit), 120, 120)}" alt=""><div><b>${esc(fullName(hit))}</b><span>משנה · להאזנה עכשיו</span></div></a>`);
     const line = x => {
@@ -828,7 +856,7 @@
     if (a === 'seder') return `סדר ${b}`;
     if (a === 'book') return `חומש ${b}`;
     if (a === 'l') return listBy(b)?.name || '';
-    if (a === 's' && has(byId, b)) return window.ShiurimLesson.name?.(byId[b]) || fullName(byId[b]);
+    if (a === 's' && has(byId, b)) return window.ShiurimLesson?.name?.(byId[b]) || fullName(byId[b]);
     return '';
   }
   const top = $('#top');
@@ -882,7 +910,7 @@
       history.replaceState({ nav: 1, idx: 0, h: target }, '', urlFor(target));
       writeStack([target]);
     }
-    if (a === 'admin') setTimeout(() => window.ShiurimCommunity?.openAdmin(), 0);
+    if (a === 'admin') whenCommunityReady(() => window.ShiurimCommunity.openAdmin());
   }
   function pushOverlay(id, closeSilent) {
     const k = overlayStack.findIndex(o => o.id === id);
@@ -976,7 +1004,7 @@
     route();
   }
 
-  let lastKey = '';
+  let lastKey = '', firstView = true, quiet = false; // quiet: אותו דף מצויר שוב עם נתונים חדשים, בלי אנימציית כניסה
   // back — הגענו ב"חזור"/"קדימה" או ברענון: חוזרים למקום שבו היינו בדף
   function route(back = false) {
     const { a, b, c, bad, nh } = parseHash(location.hash);
@@ -992,9 +1020,9 @@
     else if (a === 'iyun' && (!b || soloOf(b))) { filter = 'i'; html = sectionPage('i'); flat = false; nav = 'home'; activeChip = 'i'; }
     else if (a === 'm') html = masechetPage(b, c);
     else if (a === 'p') html = groupPage(b, false, c === 'week');
-    else if (a === 's' && has(byId, b)) html = window.ShiurimLesson.page(b);
-    else if (a === 'contact') html = '<div id="contactPage"></div>';
-    else if (a === 'inbox') html = '<div id="inboxPage"></div>';
+    else if (a === 's' && has(byId, b)) html = window.ShiurimLesson && window.ShiurimCommunity ? window.ShiurimLesson.page(b) : (loadExtras(), '<div class="ls-wait"><p class="note">טוען תגובות…</p></div>');
+    else if (a === 'contact') { html = '<div id="contactPage"></div>'; loadExtras(); }
+    else if (a === 'inbox') { html = '<div id="inboxPage"></div>'; loadExtras(); }
     else if (a === 'seder') html = sederPage(b);
     else if (a === 'book' && has(CHUMASH, b)) html = `<a class="up-link" href="#/parasha">${icon('prev')}פרשת השבוע</a><h1 class="page-title">חומש ${esc(b)}</h1><p class="note">${CHUMASH[b].length} פרשות · כל הפרשות מופיעות, גם מה שעוד לא הוקלט.</p><br>
       <div class="grid sq-grid">${CHUMASH[b].map(t => groups[t] ? squareCard(groups[t]) : ghostSq(t, `פרשת ${t}`)).join('')}</div>`;
@@ -1002,11 +1030,16 @@
     else if (a === 'search') { html = searchPage(); nav = 'search'; }
     else if (a === 'library') { html = libraryPage(); nav = 'library'; }
     else if (a === 'l') { html = listPage(b); nav = 'library'; }
-    else if (a === 'admin') { filter = 'all'; html = home(); flat = false; nav = 'home'; activeChip = 'all'; setTimeout(() => window.ShiurimCommunity?.openAdmin(), 0); }
+    else if (a === 'admin') { filter = 'all'; html = home(); flat = false; nav = 'home'; activeChip = 'all'; whenCommunityReady(() => window.ShiurimCommunity.openAdmin()); }
     else html = notFound();
     const key = bad ? '' : `${a}/${b}`, keep = a === 'm' && key === lastKey; lastKey = key;
     const sc = scroller(), y = sc.scrollTop, sx = $('.seasons')?.scrollLeft;
-    view.innerHTML = `${building ? buildBar() : ''}<div class="view-in${keep ? ' no-in' : ''}">${html}</div>`;
+    covers?.disconnect();
+    if (covers && !flat) html = html.replace(/(<a class="tile"[^]*?<img loading="lazy"[^>]*?) src=/g, '$1 data-cover=');
+    view.innerHTML = `${building ? buildBar() : ''}<div class="view-in${keep || quiet || (firstView && !a) ? ' no-in' : ''}">${html}</div>`;
+    if (firstView) watchHead();
+    firstView = false;
+    if (covers) settled.then(() => $$('img[data-cover]', view).forEach(img => covers.observe(img)));
     const title = html === notFound() ? 'לא נמצא' : pageTitle(a, b, c);
     document.title = title ? `${title} · ${SITE_NAME}` : HOME_TITLE;
     setPageBg(a, b);
@@ -1024,7 +1057,9 @@
     sc.scrollTop = keep ? y : back ? scrolls[shownKey] || 0 : 0;
     if (keep && sx != null && $('.seasons')) $('.seasons').scrollLeft = sx;
     reveal($('.seasons'), $('.season.is-on'));
-    onScroll();
+    sysTitleEl = $('.sys-title');
+    lastRouteAB = [a, b];
+    runScroll();
     if (typeof syncPlayBtns === 'function' && nowId) syncPlayBtns();
     window.ShiurimLesson?.onRoute();
     window.ShiurimCommunity?.onRoute();
@@ -1035,8 +1070,9 @@
   const pageBg = document.createElement('div'); pageBg.className = 'pagebg'; pageBg.setAttribute('aria-hidden', 'true'); document.body.prepend(pageBg);
   // שמי הלילה (24.12): שכבה קבועה לכל האתר, ומעליה אותם שמיים עם אור ירח, רק בראש דף הבית (onScroll מעמעם אותה)
   const nightSky = document.createElement('div'); nightSky.className = 'nightsky'; nightSky.setAttribute('aria-hidden', 'true'); nightSky.innerHTML = '<i></i><i class="lit"></i>'; document.body.prepend(nightSky);
+  const litSky = nightSky.querySelector('.lit');
   for (const n of ['sky-d', 'sky-m', 'lit-d', 'lit-m']) nightSky.style.setProperty(`--${n}`, `url("${NIGHT_IMG(`night-${n}`)}")`);
-  let bgNow = '';
+  let bgNow = '', lastRouteAB = ['', ''];
   function bgFor(a, b) {
     const firstGen = list => list.map(t => (has(ART, t) ? ART[t] : null)).find(v => v && v.startsWith('gen:'));
     if (a === 'm') return mArt(b) || (has(sederOf, b) ? SEDER_ART[sederOf[b]] : null);
@@ -1051,6 +1087,7 @@
   function setPageBg(a, b) {
     const art = bgFor(a, b);
     document.documentElement.classList.toggle('has-blur-bg', !!art);
+    if (document.documentElement.dataset.theme === 'night') return; // בלילה .pagebg מוסתר — לא מורידים תמונת רקע מיותרת
     const url = art ? IMG(art, 480, 480) : (has(DAY_BG, bgKey) ? DAY_BG[bgKey] : null);
     if (!url || url === bgNow) return; bgNow = url;
     const layer = document.createElement('i');
@@ -1086,27 +1123,38 @@
     const b = e.target.closest('[data-f]'); if (!b) return;
     navigate(SECTION_HASH[b.dataset.f] || '#/');
   });
-  function onScroll() {
-    const y = matchMedia('(min-width:1024px)').matches ? $('#main').scrollTop : window.scrollY;
-    top.classList.toggle('is-solid', y > 40);
+  const mainEl = $('#main'), mqDesk = matchMedia('(min-width:1024px)');
+  let sysTitleEl = null, scrollRaf = 0, lastSolid = null, lastAtHero = null, lastMoon = '';
+  function runScroll() {
+    scrollRaf = 0;
+    const y = mqDesk.matches ? mainEl.scrollTop : window.scrollY;
+    // מסיימים קריאות פריסה לפני שינוי מחלקות.
+    const atHero = !!(sysTitleEl && sysTitleEl.getBoundingClientRect().bottom > 100);
+    const solid = y > 40;
+    if (solid !== lastSolid) { lastSolid = solid; top.classList.toggle('is-solid', solid); }
     // בדף הבית השם מופיע בסרגל רק אחרי שהכותרת הגדולה נגללה
-    const t = $('.sys-title');
-    document.documentElement.classList.toggle('at-hero', !!t && t.getBoundingClientRect().bottom > 100);
-    nightSky.style.setProperty('--moon', t ? Math.max(0, 1 - y / (innerHeight * 0.75)).toFixed(3) : 0);
+    if (atHero !== lastAtHero) { lastAtHero = atHero; document.documentElement.classList.toggle('at-hero', atHero); }
+    if (document.documentElement.dataset.theme === 'night') {
+      const moon = sysTitleEl ? Math.max(0, 1 - y / (innerHeight * 0.75)).toFixed(3) : '0';
+      if (moon !== lastMoon) { lastMoon = moon; litSky.style.opacity = moon; }
+    }
   }
+  function onScroll() { if (!scrollRaf) scrollRaf = requestAnimationFrame(runScroll); }
   window.addEventListener('scroll', onScroll, { passive: true });
-  $('#main').addEventListener('scroll', onScroll, { passive: true });
+  mainEl.addEventListener('scroll', onScroll, { passive: true });
 
-  // ספרייה בסרגל הצד
+  // ספרייה בסרגל הצד (בנייד מוסתר — בונים רק במסך מחשב כדי לחסוך 400+ צמתי DOM)
   let libF = 'all';
   function sideList() {
+    if (!mqDesk.matches) return;
     const cnt = nLessons;
     const ms = Object.values(masechet).sort((a, b) => b.last.localeCompare(a.last)).map(s => ({ href: `#/m/${encodeURIComponent(s.name)}`, art: mArt(s.name) || SEDER_ART[s.seder] || FALLBACK, t: `מסכת ${s.name}`, sub: `סדר ${s.seder} · ${cnt(s.items.length)}`, k: 'm' }));
     const ps = [...BOOK_ORDER.flatMap(b => PARASHA_ORDER.filter(t => groups[t]?.book === b)), ...MOED_NEXT.filter(t => groups[t])].map(t => groups[t]).map(g => ({ href: `#/p/${encodeURIComponent(g.title)}`, art: ART[g.title] || FALLBACK, t: g.moed ? (MOED_NAME[g.title] || g.title) : `פרשת ${g.title}`, sub: `${g.moed ? 'מועד' : 'חומש ' + g.book} · ${cnt(g.items.length)}`, k: 'p' }));
     const iys = soloItems().map(it => ({ href: '#/iyun', play: it.id, art: artOf(it), t: gersh(it.iyun), sub: seriesName(it), k: 'p' })).concat(iyunMoadim().map(t => ({ href: `#/iyun/${encodeURIComponent(t)}`, art: iyArt(t) || FALLBACK, t: `עיון · ${iyGroups[t].moed ? (MOED_NAME[t] || t) : `פרשת ${t}`}`, sub: `עיון · ${cnt(iyItems(t).length)}`, k: 'p' })));
     const ls = lists.map(l => { const f = l.ids.map(id => byId[id]).find(Boolean) || items[0]; return { href: `#/l/${esc(l.at)}`, art: f ? artOf(f) : FALLBACK, t: l.name, sub: `רשימה שלכם · ${cnt(l.ids.length)}`, k: 'l' }; });
-    $('#sideList').innerHTML = [...ls, ...ms, ...ps, ...iys].filter(x => libF === 'all' || x.k === libF || x.k === 'l').map(x => `<li><a href="${x.href}"${x.play ? ` data-play="${esc(x.play)}"` : ''}><img loading="lazy" src="${IMG(x.art, 96, 96)}" alt=""><div><b>${esc(x.t)}</b><span>${esc(x.sub)}</span></div></a></li>`).join('');
+    $('#sideList').innerHTML = [...ls, ...ms, ...ps, ...iys].filter(x => libF === 'all' || x.k === libF || x.k === 'l').map(x => `<li><a href="${x.href}"${x.play ? ` data-play="${esc(x.play)}"` : ''}><img loading="lazy" decoding="async" src="${IMG(x.art, 96, 96)}" alt=""><div><b>${esc(x.t)}</b><span>${esc(x.sub)}</span></div></a></li>`).join('');
   }
+  mqDesk.addEventListener('change', () => { if (mqDesk.matches) sideList(); });
   $('.side-chips').addEventListener('click', e => { const b = e.target.closest('[data-lib]'); if (!b) return; libF = b.dataset.lib; $$('.side-chips .chip').forEach(x => x.classList.toggle('is-on', x === b)); sideList(); });
 
   document.addEventListener('click', e => { if (e.target.closest('[data-moreres]')) { buildMax += BUILD_STEP; showResults(); } });
@@ -1566,17 +1614,30 @@
   }, true);
   document.addEventListener('input', e => { if (e.target.id === 'bName' && building) { building.name = e.target.value; const b = $('.buildbar b'); if (b) b.textContent = building.name || 'רשימה חדשה'; } });
 
-  // שלוש הנקודות וכפתור התגובות שבכל שיעור (lesson.js)
+  // מאזין אחד גם בזמן הטעינה. לחיצה חוזרת מחליפה את הבקשה הממתינה.
+  let pendingAction = 0;
+  function whenCommunityReady(action) {
+    const seq = ++pendingAction;
+    const hash = location.hash;
+    if (window.ShiurimLesson && window.ShiurimCommunity && !extrasLoading) return action();
+    loadExtras().then(ok => {
+      if (ok && seq === pendingAction && location.hash === hash) action();
+    });
+  }
   document.addEventListener('click', e => {
-    const cm = e.target.closest('[data-comments]'), mr = e.target.closest('[data-more]');
-    if (!cm && !mr) return;
+    const t = e.target.closest('[data-comments], [data-more], [data-feedback]');
+    if (!t) return;
     e.preventDefault(); e.stopPropagation();
-    if (cm) window.ShiurimLesson.openComments(cm.dataset.comments || nowId); else window.ShiurimLesson.openMenu(mr.dataset.more, mr);
+    const id = t.dataset.more || t.dataset.comments || nowId;
+    whenCommunityReady(() => {
+      if (t.dataset.more) {
+        if (t.isConnected) window.ShiurimLesson.openMenu(id, t);
+      } else window.ShiurimLesson.openComments(id);
+    });
   }, true);
 
   // האזור האישי (עדכונים, תגובות, פניות ויצירת קשר) — כפתור פרופיל אחד, כמו ביוטיוב (19.12.2026)
   $('#inboxOpen')?.addEventListener('click', () => navigate('#/inbox'));
-  $$('[data-feedback]').forEach(b => b.addEventListener('click', () => window.ShiurimLesson.openComments(nowId)));
 
   // אחרי תקלת טעינה play() לבדו לא עושה כלום — טוענים את הקובץ מחדש וממשיכים מאותו מקום
   function toggle() {
@@ -2117,22 +2178,26 @@
   function applyTheme() {
     const t = store.get('theme', null) || (mqDay.matches ? 'day' : 'night');
     document.documentElement.dataset.theme = t;
-    const photo = $('.sys-photo'); if (photo) photo.src = HERO_PHOTO();
+    const heroUrl = HERO_PHOTO();
+    try { localStorage.setItem('shiurim.hero.' + t, heroUrl); } catch {}
+    const photo = $('.sys-photo'); if (photo) photo.src = heroUrl;
+    if (t === 'day') setPageBg(lastRouteAB[0], lastRouteAB[1]);
+    else { lastMoon = ''; runScroll(); }
     const b = $('#themeBtn'); b.setAttribute('aria-pressed', t === 'day'); b.querySelector('span').textContent = t === 'day' ? 'יום' : 'לילה';
     b.querySelector('use').setAttribute('href', t === 'day' ? '#i-sun' : '#i-moon');
     document.querySelector('meta[name=theme-color]').content = t === 'day' ? '#f4f1ea' : '#0a0e18';
   }
-  // רקע מצב יום — צילום מאחורי לוחות נייר שקופים-למחצה. ?bg=<מפתח> להשוואה; הבחירה הסופית — DAY_BG_DEFAULT
+  // רקע מצב יום: השמיים ברזולוציה המלאה, ב-WebP. מסך עומד מקבל רק את החלק שרואים (חיתוך סביב 30% מהרוחב, כמו background-position ב-style.css)
+  const SKY_BG = NIGHT_IMG(innerWidth <= 1023 && innerWidth + 120 <= 0.95 * (innerHeight + 120) ? 'daybg-sky-m' : 'daybg-sky-d');
   const DAY_BG = {
     books: IMG('1535905496755-26ae35d0ae54', 2000),
     wheat: IMG('1529511582893-2d7e684dd128', 2000), olive: IMG('1544475925-9199e8ed85ab', 2000),
     land: 'covers/img/series/p-vezot-haberakhah.jpg', valley: 'covers/img/series/p-eikev.jpg',
-    sky: 'covers/img/series/daybg-sky.jpg', 'gen-stone': 'covers/img/series/daybg-stone.jpg', 'gen-library': 'covers/img/series/daybg-library.jpg', 'gen-hills': 'covers/img/series/daybg-hills.jpg',
+    sky: SKY_BG, 'gen-stone': 'covers/img/series/daybg-stone.jpg', 'gen-library': 'covers/img/series/daybg-library.jpg', 'gen-hills': 'covers/img/series/daybg-hills.jpg',
   };
   const DAY_BG_DEFAULT = 'sky'; // דניאל (15.10): בית = שמיים; שאר הדפים — מהכריכה שלהם
   const bgKey = params.get('bg') || DAY_BG_DEFAULT;
-  if (bgKey !== 'none' && has(DAY_BG, bgKey)) document.documentElement.style.setProperty('--day-bg', `url("${DAY_BG[bgKey]}")`);
-  else document.documentElement.classList.add('no-day-bg');
+  if (bgKey === 'none' || !has(DAY_BG, bgKey)) document.documentElement.classList.add('no-day-bg');
   $('#themeBtn').addEventListener('click', () => { store.set('theme', document.documentElement.dataset.theme === 'day' ? 'night' : 'day'); applyTheme(); });
   mqDay.addEventListener('change', applyTheme);
   const themeParam = params.get('theme');
@@ -2253,9 +2318,11 @@
     const startIdx = forced === '2' ? 1 : 0;
     const count = masechet['ערכין']?.items.length || 49;
     const orn = `<div class="camp-glow" aria-hidden="true"></div><div class="camp-frame" aria-hidden="true"></div><svg class="camp-orn" viewBox="0 0 560 248" preserveAspectRatio="none" aria-hidden="true"><path d="M536 24 L536 16 L528 16 M540 20 L540 12 L532 12 M536 224 L536 232 L528 232 M540 228 L540 236 L532 236" fill="none" stroke="#e8c373" stroke-width="1.2" opacity="0.65"/></svg>`;
+    const camp1 = GENH['img/learning-window'] ? NIGHT_IMG('learning-window') : 'img/learning-window.gif';
+    const camp2 = GENH['img/study-partners'] ? NIGHT_IMG('study-partners') : 'img/study-partners.gif';
     return `<section class="camp" id="campBanner" aria-label="תשדירים" data-start="${startIdx}">
       <article class="camp-s1">
-        <img class="camp-pic" src="img/learning-window.jpg" data-still="img/learning-window.jpg" data-gif="img/learning-window.gif" alt="">
+        <img class="camp-pic" loading="lazy" decoding="async" src="img/learning-window.jpg" data-still="img/learning-window.jpg" data-gif="${camp1}" alt="">
         ${orn}<span class="camp-wm" aria-hidden="true">ט׳</span>
         <div class="camp-body">
           <div class="camp-top">
@@ -2274,7 +2341,7 @@
         </div>
       </article>
       <article class="camp-s2" inert>
-        <img class="camp-pic" src="img/study-partners.jpg" data-still="img/study-partners.jpg" data-gif="img/study-partners.gif" alt="">
+        <img class="camp-pic" loading="lazy" decoding="async" src="img/study-partners.jpg" data-still="img/study-partners.jpg" data-gif="${camp2}" alt="">
         ${orn}<span class="camp-wm" aria-hidden="true">״</span>
         <div class="camp-body">
           <div class="camp-top">
@@ -2332,12 +2399,6 @@
         void panel.offsetWidth;
         panel.classList.add('is-go');
         timer = setTimeout(() => show(1 - current), durations[current]);
-        const next = pictures[1 - current];
-        if (!next.dataset.warm) {
-          const preload = new Image();
-          preload.src = next.dataset.gif;
-          next.dataset.warm = '1';
-        }
       }
       picture.decode().then(schedule, () => {
         if (turn !== sequence || disposed) return;
@@ -2382,15 +2443,135 @@
   }
   function initSpots() { mountCampaign(); }
 
-  // audio + getNowFrom — לסטטיסטיקות (analytics.js): מודדים כמה נשמע בפועל ומאיפה הופעל השיעור
+  // חימום חיבור ל-R2 לפני הלחיצה הראשונה על ניגון — חוסך TLS handshake של ~300ms
+  const preconnected = new Set();
+  function warmAudioOrigin(kind) {
+    const href = kind === 'm' ? MBASE : PBASE;
+    if (preconnected.has(href) || !document.head) return;
+    preconnected.add(href);
+    const l = document.createElement('link'); l.rel = 'preconnect'; l.href = href;
+    document.head.append(l);
+  }
+  document.addEventListener('pointerdown', e => {
+    const p = e.target.closest?.('[data-play]');
+    if (p && byId[p.dataset.play]) warmAudioOrigin(byId[p.dataset.play].kind);
+  }, { passive: true, capture: true });
+
+  // מורידים במקביל ומריצים את community רק אחרי שני הקבצים שהוא צריך.
+  const loaded = new Map();
+  let extrasPromise = null, extrasLoading = false;
+  function asset(file, css = false) {
+    if (loaded.has(file)) return loaded.get(file);
+    const url = file + (window.APP_V ? '?v=' + window.APP_V : '');
+    const existing = css && document.getElementById('commCss');
+    const el = existing || document.createElement(css ? 'link' : 'script');
+    const p = new Promise((resolve, reject) => {
+      if (existing && el.sheet) return resolve();
+      el.onload = () => resolve();
+      el.onerror = () => {
+        loaded.delete(file);
+        if (css) el.id = '';
+        reject(Error(file));
+      };
+      if (existing) return;
+      if (css) {
+        el.id = 'commCss'; el.rel = 'stylesheet'; el.href = url;
+        document.head.append(el);
+      } else {
+        el.src = url;
+        document.body.append(el);
+      }
+    });
+    loaded.set(file, p);
+    return p;
+  }
+  function loadExtras() {
+    if (extrasPromise) return extrasPromise;
+    if (!document.body || typeof window.APP_V === 'undefined') return Promise.resolve(false);
+    extrasLoading = true;
+    const css = asset('community.css', true);
+    const deps = Promise.all([asset('community-config.js'), asset('lesson.js')]);
+    if (!document.getElementById('commPreload')) {
+      const hint = document.createElement('link');
+      hint.id = 'commPreload'; hint.rel = 'preload'; hint.as = 'script';
+      hint.href = 'community.js' + (window.APP_V ? '?v=' + window.APP_V : '');
+      document.head.append(hint);
+    }
+    asset('community-config.js').then(() => asset('analytics.js')).catch(() => {}); // כתובת שרת הסטטיסטיקות מוגדרת ב-community-config.js
+    extrasPromise = Promise.all([css, deps.then(() => asset('community.js'))]).then(() => {
+      extrasLoading = false;
+      if (parseHash(location.hash).a === 's' && $('.ls-wait')) route(true);
+      return true;
+    }).catch(() => {
+      extrasPromise = null;
+      extrasLoading = false;
+      const slot = $('.ls-wait, #contactPage:empty, #inboxPage:empty');
+      if (slot) {
+        slot.innerHTML = '<button class="btn-new" type="button">הטעינה נכשלה. לנסות שוב</button>';
+        slot.firstChild.onclick = () => route(true);
+      } else toast('טעינת התגובות נכשלה. אפשר לנסות שוב');
+      return false;
+    });
+    return extrasPromise;
+  }
+
+  // עדכון חי ברקע כשעלו שיעורים חדשים בזמן שעלינו מיד מהמטמון (live.js)
+  function refreshData(fresh) {
+    if (!fresh) return;
+    // דף תגובות, פנייה או תיבה שכבר פתוח לא מצויר מחדש, כדי שטקסט שהוקלד לא יימחק
+    const cur = parseHash(location.hash), stay = cur.a === 'contact' || cur.a === 'inbox' || (cur.a === 's' && has(byId, cur.b));
+    items.length = 0;
+    for (const k of Object.keys(byId)) delete byId[k];
+    for (const k of Object.keys(masechet)) delete masechet[k];
+    for (const k of Object.keys(groups)) delete groups[k];
+    for (const k of Object.keys(iyGroups)) delete iyGroups[k];
+    for (const x of fresh.mishna) items.push({ kind: 'm', id: x.f, masechet: x.m, seder: sederOf[x.m], perek: x.p, nums: x.n, date: x.d, url: `${MBASE}/${enc(x.f)}` });
+    for (const x of fresh.parasha) items.push({ kind: 'p', id: x.f, title: x.t, moed: x.moed, book: x.book, year: x.y, tag: x.tag, iyun: x.iyun, date: x.d, pdf: x.pdf ? `${PBASE}/${enc(x.pdf)}${x.pv ? '?v=' + encodeURIComponent(x.pv) : ''}` : null, url: `${PBASE}/${enc(x.f)}` });
+    for (const it of items) if (it.iyun && has(IYUN_SOLO, it.id)) Object.assign(it, { solo: true, words: `${it.iyun} ${it.title}`, iyun: IYUN_SOLO[it.id] });
+    for (const it of items) byId[it.id] = it;
+    mItems.length = 0;
+    mItems.push(...items.filter(i => i.kind === 'm').sort((a, b) => a.masechet.localeCompare(b.masechet, 'he') || a.perek - b.perek || a.nums[0] - b.nums[0] || (a.nums[a.nums.length - 1] - b.nums[b.nums.length - 1]) || a.id.localeCompare(b.id)));
+    for (const it of mItems) {
+      const s = masechet[it.masechet] ||= { name: it.masechet, seder: it.seder, items: [], perakim: {} };
+      s.items.push(it); (s.perakim[it.perek] ||= []).push(it);
+    }
+    for (const s of Object.values(masechet)) s.last = s.items.reduce((m, i) => (i.date || '') > m ? i.date : m, '');
+    pItems.length = 0;
+    pItems.push(...items.filter(i => i.kind === 'p'));
+    for (const it of pItems) if (!it.iyun) (groups[it.title] ||= { title: it.title, moed: it.moed, book: it.book, items: [] }).items.push(it);
+    for (const it of pItems) if (it.iyun && !it.solo) (iyGroups[it.title] ||= { title: it.title, moed: it.moed, book: it.book, items: [] }).items.push(it);
+    for (const g of Object.values(groups)) g.items.sort((a, b) => b.year.localeCompare(a.year) || a.tag.localeCompare(b.tag));
+    for (const g of Object.values(iyGroups)) g.items.sort(iySort);
+    nowMasechet = (it => it && days(it.date) <= 7 ? it.masechet : '')(newestOf(mItems));
+    clearDerivedCaches();
+    sideList();
+    if (document.activeElement?.id === 'q') showResults();
+    else if (!stay && !document.activeElement?.matches?.('input, textarea')) { quiet = true; try { route(true); } finally { quiet = false; } }
+  }
+
+  // ממשק משותף לנגן ולקהילה
   window.SHIURIM_APP = { items, byId, fullName, seriesName, epName, seriesHref, toast, artOf, IMG, getNowId: () => nowId, audio, getNowFrom: () => nowFrom, navigate, pushOverlay, popOverlay,
-    isBuilding: () => !!building, openNP, play, playNext, addToQueue, saveToFav, saveLists, saveFile, lists: () => lists, sefariaPerek, rel, gersh };
-  window.ShiurimLesson.init(window.SHIURIM_APP);
+    isBuilding: () => !!building, openNP, play, playNext, addToQueue, saveToFav, saveLists, saveFile, lists: () => lists, sefariaPerek, rel, gersh, refreshData };
+  window.ShiurimLesson?.init(window.SHIURIM_APP);
   window.ShiurimCommunity?.init(window.SHIURIM_APP);
   const reloaded = !!history.state; // רענון, או חזרה מאתר אחר: ממשיכים מאותו מקום בדף
   initNavState();
   sideList();
   route(reloaded);
+  try { window.dispatchEvent?.(new Event('shiurim:ready')); } catch {}
+  settled.then(() => { try { window.dispatchEvent?.(new Event('shiurim:settled')); } catch {} });
+  if (!window.ShiurimCommunity && typeof window.APP_V === 'string') {
+    const needNow = location.pathname.startsWith('/manage') ||
+      /^#\/(s|contact|inbox|admin)(\/|$)/.test(location.hash || '') ||
+      /[?&](confirm|seek|subscribe|open_comments|open_contact|open_admin)(=|&|$)/.test(location.search || '');
+    if (needNow) loadExtras();
+    else {
+      settled.then(() => {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(() => loadExtras(), { timeout: 1500 });
+        else setTimeout(loadExtras, 100);
+      });
+    }
+  }
   document.fonts?.ready.then(revealChips); // רוחב הכפתורים משתנה כשהגופן נטען
   if ((SNAP.failed || []).some(p => p.endsWith('list.json'))) toast('חלק מהשיעורים לא נטענו. כדאי לרענן את הדף');
 })();

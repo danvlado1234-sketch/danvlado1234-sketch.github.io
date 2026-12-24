@@ -37,11 +37,16 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com; media-src 'self' https://pub-ebfc0fe34f6e49f5a45ba2d358d2ae0d.r2.dev https://pub-c502103793ec448b9964b8779d053cd4.r2.dev; connect-src 'self' https://shiurim-community.danvlado.workers.dev https://shiurim-analytics.danvlado.workers.dev https://www.sefaria.org https://pub-ebfc0fe34f6e49f5a45ba2d358d2ae0d.r2.dev https://pub-c502103793ec448b9964b8779d053cd4.r2.dev https://challenges.cloudflare.com https://accounts.google.com/gsi/; frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261224b">
-<!-- live.js מתחיל להוריד את רשימות השיעורים במקביל לדף; app.js יורד מראש ורץ כשהן מוכנות -->
-<script src="live.js?v=20261224b" async></script>
-<link rel="preload" as="script" href="app.js?v=20261224b">
+<link rel="dns-prefetch" href="https://pub-ebfc0fe34f6e49f5a45ba2d358d2ae0d.r2.dev">
+<link rel="dns-prefetch" href="https://pub-c502103793ec448b9964b8779d053cd4.r2.dev">
+<link rel="dns-prefetch" href="https://www.sefaria.org">
+<link id="gfonts" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet" media="print">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="style.css?v=20261224c">
+<noscript><link rel="stylesheet" href="community.css?v=20261224c"></noscript>
+<script src="live.js?v=20261224c" async fetchpriority="high"></script>
+<script src="gen.js?v=20261224c" defer></script>
+<link rel="preload" as="script" href="app.js?v=20261224c" fetchpriority="high">
 <link rel="preconnect" href="https://shiurim-community.danvlado.workers.dev" crossorigin="use-credentials">
 </head>
 <body>
@@ -325,10 +330,5 @@
   </defs>
 </svg>
 
-<script src="gen.js?v=20261224b"></script>
-<script src="community-config.js?v=20261224b"></script>
-<script src="lesson.js?v=20261224b"></script>
-<script src="community.js?v=20261224b"></script>
-<script src="analytics.js?v=20261224b"></script>
 </body>
 </html>

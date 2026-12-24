@@ -3,20 +3,35 @@
 //  חל על כל האתר (scope "/"). מאז 15.10.2026 האתר כולו בכתובת הראשית;
 //  /Shiurim-mishnhyot/ ו-/shiurim-parasha/ הם רק דפי הפניה + list.json.
 //  לדפי הפרשות היה service worker משלו - דף ההפניה שם מסיר אותו.
-//  - הדפים ורשימות ה-JSON: קודם מהרשת (תמיד הגרסה העדכנית), ורק אם אין
-//    רשת - מהעותק השמור. לכן כל עדכון מופיע מיד. רשת שלא ענתה תוך 4 שניות - מציגים
-//    את העותק השמור, והתשובה נשמרת לפעם הבאה.
-//  - כתובת עם טביעה (?v=<גרסה> לקוד, ?h=<טביעת קובץ> לכריכות) ו-גופנים: מהעותק השמור, בלי
+//  - דף הבית (/): מהעותק השמור מיד (טעינה מיידית בביקור חוזר), ומתעדכן ברקע
+//    כולל חימום מוקדם של קובצי הגרסה החדשה.
+//  - רשימות ה-JSON: קודם מהרשת (תמיד הגרסה העדכנית), ואם הרשת לא ענתה תוך 2.5 שניות
+//    או שאין רשת - מהעותק השמור, והתשובה נשמרת לפעם הבאה.
+//  - כתובת עם טביעה (?v=<גרסה> לקוד, ?h=<טביעת קובץ> לכריכות) וגופנים: מהעותק השמור, בלי
 //    לפנות לרשת. תוכן חדש = כתובת חדשה = מיד.
 //  - שאר הקבצים של האתר (אייקונים וכו'): מהעותק השמור, ומתעדכנים ברקע.
 //  - קובצי השמע (R2) וטקסט המשנה (ספריא) לא עוברים כאן בכלל - ישר לרשת.
 // ============================================================
-const CACHE = 'shiurim-v7';
+const CACHE = 'shiurim-v9';
+const CODE = ['style.css', 'community.css', 'live.js', 'gen.js', 'app.js', 'community-config.js', 'lesson.js', 'community.js', 'analytics.js'];
 const CORE = ['/', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/favicon-32.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(CORE);
+    // מחממים מראש את קובצי הגרסה הנוכחית כבר בהתקנה, כדי שגם הביקור השני יהיה מיידי מהמטמון
+    try {
+      const idx = await c.match('/');
+      const html = idx ? await idx.text() : '';
+      const v = (html.match(/\?v=(\d{8}[a-z]?)/) || [])[1];
+      if (v) {
+        await Promise.allSettled(CODE.map(f => c.add(`/${f}?v=${v}`)));
+      }
+    } catch {}
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
@@ -33,7 +48,7 @@ function cacheKey(req){
   return url.href;
 }
 
-const SLOW_MS = 4000;
+const SLOW_MS = 2500;
 async function networkFirst(e){
   const req = e.request, cache = await caches.open(CACHE);
   const net = fetch(req).then(res => {
@@ -43,8 +58,44 @@ async function networkFirst(e){
   e.waitUntil(net.catch(() => {}));
   const hit = await cache.match(cacheKey(req)) || (req.mode === 'navigate' && await cache.match('/'));
   if (!hit) return net;
+  // ברענון שקט כבר מוצג עותק מקומי. לא מפסיקים להמתין לנתונים חדשים ברשת איטית.
+  if (req.cache === 'no-cache' && req.url.endsWith('.json')) return net.catch(() => hit);
   const slow = new Promise(r => setTimeout(() => r(hit), SLOW_MS));
   return Promise.race([net.catch(() => hit), slow]);
+}
+
+// דף HTML ראשי: הגשה מיידית מהמטמון + רענון שקט ברקע + חימום קובצי גרסה חדשה אם השתנתה
+async function navigateFast(e){
+  const req = e.request, cache = await caches.open(CACHE), key = cacheKey(req);
+  const hit = await cache.match(key) || await cache.match('/');
+  // עותק נפרד להשוואה לפני שהדפדפן יצרוך את גוף התשובה.
+  const previous = hit?.clone();
+  // לפי הכתובת, בלי להעביר אפשרויות לבקשת ניווט
+  const net = (hit ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then(async res => {
+    if (res.ok && res.type === 'basic' && !res.redirected) {
+      const copy = res.clone();
+      await cache.put(key, copy);
+      if (hit) {
+        try {
+          const [oldText, newText] = await Promise.all([previous.text(), res.clone().text()]);
+          const ov = (oldText.match(/\?v=(\d{8}[a-z]?)/) || [])[1];
+          const nv = (newText.match(/\?v=(\d{8}[a-z]?)/) || [])[1];
+          if (nv && nv !== ov) {
+            // מחממים מראש את קובצי הגרסה החדשה במטמון כדי שהכניסה הבאה תהיה מיידית
+            await Promise.allSettled(CODE.map(f => `/${f}?v=${nv}`).map(u => fetch(u).then(r => r.ok && cache.put(u, r))));
+            // הדף הפתוח עוד צריך את הגרסה שלו. קוד מגרסאות קודמות כבר לא נחוץ
+            for (const old of await cache.keys()) {
+              const o = new URL(old.url), k = o.searchParams.get('v');
+              if (o.origin === self.location.origin && k && k !== nv && k !== ov) await cache.delete(old);
+            }
+          }
+        } catch {}
+      }
+    }
+    return res;
+  });
+  if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+  return net;
 }
 
 async function cacheFirst(e, pinned){
@@ -72,7 +123,9 @@ self.addEventListener('fetch', (e) => {
   const sameOrigin = url.origin === self.location.origin;
   if (/\.(m4a|mp3|mp4|pdf)$/i.test(url.pathname)) return;
   if (sameOrigin && req.mode === 'navigate' && url.pathname.toLowerCase().startsWith('/shiurim-parasha/')) return;
-  if (req.mode === 'navigate' || (sameOrigin && /\.(json|html|webmanifest)$|\/$/.test(url.pathname))){
+  if (req.mode === 'navigate' && sameOrigin && (url.pathname === '/' || url.pathname === '/index.html')) {
+    e.respondWith(navigateFast(e));
+  } else if (req.mode === 'navigate' || (sameOrigin && /\.(json|html|webmanifest)$|\/$/.test(url.pathname))){
     e.respondWith(networkFirst(e));
   } else if (sameOrigin || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com'){
     const pinned = url.hostname === 'fonts.gstatic.com' || (sameOrigin && (url.searchParams.has('v') || url.searchParams.has('h')));

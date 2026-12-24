@@ -44,10 +44,25 @@
     }
   }
 
-  // התצורה נטענת בעליית האתר. אם הרשת נפלה באותו רגע, מנסים שוב כשצריך אותה ולא חוסמים את הטפסים עד רענון.
+  const CFG_KEY = 'shiurim.cfg.v1';
+  function readCachedConfig() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
+      if (c && c.v && Date.now() - c.at < 3600_000) return c.v;
+    } catch {}
+    return null;
+  }
+  function saveCachedConfig(cfg) {
+    try { if (cfg) localStorage.setItem(CFG_KEY, JSON.stringify({ at: Date.now(), v: cfg })); } catch {}
+  }
+
+  // התצורה נטענת בעליית האתר (ומטמון קצר מקומי מונע המתנה בביקור חוזר). אם הרשת נפלה באותו רגע, מנסים שוב כשצריך אותה.
   async function ensureConfig() {
     await productionReady;
-    if (!productionConfig) productionConfig = await apiFetch('/v1/config').catch(() => null);
+    if (!productionConfig) {
+      productionConfig = await apiFetch('/v1/config').catch(() => null);
+      if (productionConfig) saveCachedConfig(productionConfig);
+    }
     return productionConfig;
   }
 
@@ -357,16 +372,20 @@
 
   // ---------- 1. סנכרון מוני תגובות בדפי הסדרות ובנגן ----------
 
+  const countsAt = new Map(); // mediaPath -> timestamp of last fetch
+
   async function syncVisibleCommentBadges() {
     if (!app) return;
     showCounts(); // מה שכבר ידוע, עד שהשרת עונה
     const mediaPaths = new Set([app.getNowId?.(), ...$$('[data-cmt-badge]').map((b) => b.dataset.cmtBadge), ...$$('[data-cnt]').map((b) => b.dataset.cnt), ...$$('[data-cnt-n]').map((b) => b.dataset.cntN)].filter(Boolean));
     if (!mediaPaths.size) return;
 
+    const now = Date.now();
     const itemsPayload = [];
     for (const mp of mediaPaths) {
       const it = app.byId[mp];
       if (!it) continue;
+      if (counts.has(mp) && now - (countsAt.get(mp) || 0) < 60000) continue;
       itemsPayload.push({ source_kind: it.kind === 'p' ? 'p' : 'm', media_path: mp });
     }
     if (!itemsPayload.length) return;
@@ -374,10 +393,13 @@
     try {
       // השרת מקבל עד 60 שיעורים בבקשה
       for (let i = 0; i < itemsPayload.length; i += 60) {
+        const chunk = itemsPayload.slice(i, i + 60);
         const res = await apiFetch('/v1/comment-counts/by-media', {
           method: 'POST',
-          body: { items: itemsPayload.slice(i, i + 60) },
+          body: { items: chunk },
         });
+        const t = Date.now();
+        for (const item of chunk) countsAt.set(item.media_path, t);
         for (const [id, n] of Object.entries(res?.counts || {})) counts.set(id, Number(n) || 0);
       }
       showCounts();
@@ -3251,14 +3273,31 @@
   // ---------- 5. אתחול וחיבור ל-app.js ----------
 
   function init(shiurimApp) {
+    if (app) return;
     app = shiurimApp;
+    const urgent = location.pathname.startsWith('/manage') ||
+      /^#\/(s|contact|inbox|admin)(\/|$)/.test(location.hash || '') ||
+      /[?&](confirm|seek|subscribe|open_comments|open_contact|open_admin)(=|&|$)/.test(location.search || '');
     if (!LOCAL_MODE) {
-      productionReady = Promise.all([
-        apiFetch('/v1/config').then(config => { productionConfig = config; }).catch(() => {}),
-        refreshIdentity(),
-      ]);
-      refreshInbox(true); // התיבה סופרת גם תשובות לפניות (עד 18.12 הסימון היה על "יצירת קשר")
-      syncPush();
+      const cachedCfg = readCachedConfig();
+      if (cachedCfg) productionConfig = cachedCfg;
+      const startNetwork = () => {
+        const cfgReq = cachedCfg
+          ? Promise.resolve().then(() => { apiFetch('/v1/config').then(c => { productionConfig = c; saveCachedConfig(c); }).catch(() => {}); })
+          : apiFetch('/v1/config').then(config => { productionConfig = config; saveCachedConfig(config); }).catch(() => {});
+        const p = Promise.all([cfgReq, refreshIdentity()]);
+        refreshInbox(true); // התיבה סופרת גם תשובות לפניות (עד 18.12 הסימון היה על "יצירת קשר")
+        syncPush();
+        return p;
+      };
+      if (urgent) productionReady = startNetwork();
+      else {
+        productionReady = new Promise(resolve => {
+          const run = () => startNetwork().then(resolve, resolve);
+          if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 600 });
+          else setTimeout(run, 150);
+        });
+      }
       setInterval(() => refreshInbox(), 5 * 60000);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) { refreshIdentity(); refreshInbox(); }
@@ -3337,4 +3376,8 @@
       syncVisibleCommentBadges();
     },
   };
+  if (window.SHIURIM_APP) {
+    window.ShiurimCommunity.init(window.SHIURIM_APP);
+    window.ShiurimCommunity.onRoute();
+  }
 })();

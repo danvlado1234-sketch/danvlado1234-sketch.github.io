@@ -22,16 +22,23 @@
   const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 
   // ---------- ביטול מעקב (למנהל האתר) ----------
-  const q = new URLSearchParams(location.search);
+  const q = new URLSearchParams(window.START_SEARCH ?? location.search);
   let notice = null;
   if (q.has('no_track')) {
     const off = q.get('no_track') !== '0';
     set('sa_optout', off ? '1' : null);
     notice = off ? 'הביקורים מהמכשיר הזה לא ייספרו בסטטיסטיקות' : 'הספירה בסטטיסטיקות הופעלה מחדש במכשיר הזה';
-    q.delete('no_track');
-    try { history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch {}
+    const now = new URLSearchParams(location.search); now.delete('no_track');
+    try { history.replaceState(history.state, '', location.pathname + (now.toString() ? '?' + now : '') + location.hash); } catch {}
   }
-  const whenApp = fn => { let n = 0; const t = setInterval(() => { if (window.SHIURIM_APP) { clearInterval(t); fn(window.SHIURIM_APP); } else if (++n > 150) clearInterval(t); }, 200); };
+  const whenApp = fn => {
+    if (window.SHIURIM_APP) { fn(window.SHIURIM_APP); return; }
+    let done = false;
+    const run = () => { if (!done && window.SHIURIM_APP) { done = true; clearInterval(t); window.removeEventListener('shiurim:ready', run); fn(window.SHIURIM_APP); } };
+    window.addEventListener('shiurim:ready', run, { once: true });
+    let n = 0;
+    const t = setInterval(() => { if (window.SHIURIM_APP) run(); else if (++n > 150) clearInterval(t); }, 500);
+  };
   if (notice) whenApp(A => setTimeout(() => A.toast && A.toast(notice), 600));
   if (get('sa_optout') === '1') { window.SHIURIM_ANALYTICS = { optedOut: true }; return; }
   if (navigator.webdriver || /bot|crawl|spider|headless|lighthouse|preview/i.test(navigator.userAgent)) return;

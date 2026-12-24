@@ -208,6 +208,7 @@
 
   window.ShiurimLesson = {
     init(a) {
+      if (app) return;
       app = a;
       ['play', 'loadedmetadata', 'emptied'].forEach(n => app.audio.addEventListener(n, syncGo));
       $('#npCmClose')?.addEventListener('click', () => setNpComments(false));
@@ -218,4 +219,8 @@
     onRoute() { shutMenu(); if (/^#\/(contact|inbox)/.test(location.hash)) hideInvite(); mount(); },
     joinedMail() { mark({ joined: true }); }, // ההזמנה נשארת פתוחה כדי להראות שההרשמה נקלטה
   };
+  if (window.SHIURIM_APP) {
+    window.ShiurimLesson.init(window.SHIURIM_APP);
+    window.ShiurimLesson.onRoute();
+  }
 })();
