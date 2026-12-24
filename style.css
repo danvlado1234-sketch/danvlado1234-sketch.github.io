@@ -2705,3 +2705,52 @@ h1,h2,h3,.bb-title,.page-title,.dp-t,.pic-title{letter-spacing:normal;text-wrap:
 .bact .lnk{ --hit: -12px -7px; }
 @media (max-width: 479px){ #top:has(> .install-btn:not([hidden])) :is(.profile-trigger, .theme-btn, .contact-trigger){ --hit: -6px -2px; } #top:has(> .install-btn:not([hidden])) .brand{ --hit: -13px 0px; } }
 @media (max-width: 355px){ .top-chips .chip{ --hit: -5px -2px; } }
+
+/* ==========================================================================
+   מצב לילה: שמי לילה (דניאל, 24.12.2026). אותם שמיים של היום אחרי השקיעה, קבועים לכל אורך האתר.
+   אור הירח שמאחורי הרב מופיע רק בראש דף הבית. הצבעים מוגדרים על הדף בלבד: הנגן, הלוח והתפריטים נשארו כמו שהיו.
+   התמונות נבנות ב-design-studio/projects/shiurim/mocks/night/build.
+   ========================================================================== */
+:root[data-theme="night"] :is(.side, .main, .tabs){
+  --bg: oklch(0.145 0.018 265); --page-bg: transparent; --surface: oklch(0.19 0.02 265); --surface-2: oklch(0.225 0.022 265); --hover: oklch(0.27 0.024 265);
+  --text-2: oklch(0.86 0.012 85); --text-3: oklch(0.76 0.014 85);
+  --rim: inset 0 1px 0 oklch(0.95 0.03 85 / 0.16), inset 0 0 0 1px oklch(0.9 0.02 265 / 0.07);
+}
+:root[data-theme="night"] body{ background: #0a0e18; }
+.nightsky{ display: none; position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; z-index: -1; }
+:root[data-theme="night"] .nightsky{ display: block; }
+.nightsky i{ position: absolute; inset: 0; background: var(--sky-d) center top / cover no-repeat; }
+.nightsky .lit{ background-image: var(--lit-d); opacity: var(--moon, 0); }
+:root[data-theme="night"] .main{ background: none; }
+:root[data-theme="night"] :is(.side-top, .side-lib){ background: oklch(0.2 0.02 265 / 0.6); box-shadow: var(--rim); }
+:root[data-theme="night"] .top::before{ display: none; }
+:root[data-theme="night"] .top.is-solid{ background: oklch(0.16 0.02 265 / 0.8); backdrop-filter: blur(20px); }
+:root[data-theme="night"] :is(.top, .side) .chip:not(.is-on), :root[data-theme="night"] .top :is(.theme-btn, .contact-trigger, .pf-av:not(.is-in)){ background: oklch(0.21 0.02 265 / 0.74); box-shadow: var(--rim); }
+:root[data-theme="night"] .tabs{ background: oklch(0.15 0.02 265 / 0.84); backdrop-filter: blur(20px); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.07); }
+:root[data-theme="night"] :is(.row-head h2, .row-head a, .page-title, .cap b, .cap span, .note){ text-shadow: 0 1px 10px oklch(0.1 0.02 265 / 0.85); }
+:root[data-theme="night"] :is(.dp, .dm, .row .pic, .sq .pic){ box-shadow: 0 14px 34px -10px oklch(0.05 0.02 265 / 0.8), 0 0 0 1px oklch(0.9 0.02 265 / 0.09); }
+:root[data-theme="night"] .row-nav, :root[data-theme="night"] .row-nav:hover{ background: none; min-width: 48px; }
+:root[data-theme="night"] .row-nav .i{ box-sizing: content-box; padding: 5px; border-radius: 999px; background: oklch(0.2 0.02 265 / 0.86); box-shadow: 0 0 0 1px oklch(0.9 0.02 265 / 0.12), 0 4px 14px oklch(0.05 0.02 265 / 0.6); }
+/* תמונת המסכת נמסה לשמיים, בלי קו בתחתית */
+:root[data-theme="night"] .hero > img{ -webkit-mask-image: linear-gradient(to top, transparent, #000 38%); mask-image: linear-gradient(to top, transparent, #000 38%); }
+:root[data-theme="night"] .hero::after{ background: linear-gradient(to left, oklch(0.13 0.018 265 / 0.72), transparent 72%); -webkit-mask-image: linear-gradient(to top, transparent, #000 30%); mask-image: linear-gradient(to top, transparent, #000 30%); }
+/* הפתיחה: אותו מבנה כמו ביום */
+:root[data-theme="night"] .sys{ margin: 0; min-height: 0; padding: 18px var(--gutter) 34px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: center; overflow: visible; }
+:root[data-theme="night"] .sys::after{ display: none; }
+:root[data-theme="night"] .sys-in{ grid-column: 1; grid-row: 1; max-width: none; }
+:root[data-theme="night"] .sys-photo{ position: relative; inset: auto; grid-column: 2; grid-row: 1; align-self: start; width: 100%; height: auto; aspect-ratio: 720 / 555; object-fit: contain; margin-top: clamp(10px, 4vh, 48px); filter: none; z-index: 0; }
+:root[data-theme="night"] .sys-title{ text-shadow: 0 2px 24px oklch(0.1 0.02 265 / 0.75); }
+:root[data-theme="night"] :is(.sys-sub, .sys-by){ text-shadow: 0 1px 12px oklch(0.1 0.02 265 / 0.9); }
+@media (min-width: 1101px){ :root[data-theme="night"] .sys-photo{ width: 112%; margin-inline-end: -12%; } }
+@media (min-width: 1024px) and (max-width: 1199px){
+  :root[data-theme="night"] body.dock-open .sys{ grid-template-columns: minmax(0, 1fr); }
+  :root[data-theme="night"] body.dock-open .sys-photo{ display: none; }
+}
+@media (max-width: 760px){
+  .nightsky i{ background-image: var(--sky-m); }
+  .nightsky .lit{ background-image: var(--lit-m); }
+  :root[data-theme="night"] .sys{ grid-template-columns: minmax(0, 1fr); padding-top: 0; padding-bottom: 16px; gap: 0; }
+  /* במסך נמוך התמונה קטנה יותר, כדי שגם המשנה תיכנס למסך הראשון */
+  :root[data-theme="night"] .sys-photo{ grid-row: 1; grid-column: 1; width: clamp(190px, 73.4svh - 290px, 330px); margin: clamp(-24px, 10.2svh - 92px, -6px) auto clamp(-44px, 12.4svh - 127px, -22px); }
+  :root[data-theme="night"] .sys-in{ grid-row: 2; position: relative; z-index: 1; }
+}

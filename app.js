@@ -22,6 +22,7 @@
   const genImg = (n, w) => { const v = GENH[n], s = v && !n.startsWith('wide-') && [160, 480, 720].find(x => w * ((window.devicePixelRatio || 1) < 1.5 ? 0.7 : 1) <= x); // הרוחב המבוקש כפול מהמוצג; במסך רגיל די בפחות
     return s ? `covers/img/sm/${n}-${s}.webp?h=${v}` : `covers/img/series/${n}.jpg${v ? `?h=${v}` : ''}`; };
   const PHOTO = (n, w) => GENH[`img/${n}`] ? `img/${n}-${w}.webp?h=${GENH[`img/${n}`]}` : `img/${n}.jpg`;
+  const NIGHT_IMG = n => `img/${n}.webp${GENH[`img/${n}`] ? `?h=${GENH[`img/${n}`]}` : ''}`;
   // גרסה קטנה שלא נטענה (קובץ חסר, דפדפן ישן בלי WebP) — חוזרים לקובץ המלא
   document.addEventListener('error', e => {
     const el = e.target; if (el?.tagName !== 'IMG') return;
@@ -315,8 +316,8 @@
   }
 
   // רקע דף הבית: בינתיים הצילום של הרב בשיעור (דניאל, 14.10). null = קיר הכריכות
-  // ביום — הגרסה החתוכה (הרקע שלה נמס לתוך השמיים); בלילה — הצילום המלא. applyTheme מחליף כשעוברים מצב.
-  const HERO_PHOTO = () => document.documentElement.dataset.theme === 'day' ? PHOTO('rabbi-crop', 900) : PHOTO('rabbi', 1600);
+  // ביום — הגרסה החתוכה (הרקע שלה נמס לתוך השמיים); בלילה (24.12) — הרב והתלמידים גזורים, מול שמי הלילה. applyTheme מחליף כשעוברים מצב.
+  const HERO_PHOTO = () => document.documentElement.dataset.theme === 'day' ? PHOTO('rabbi-crop', 900) : NIGHT_IMG('rabbi-night');
   // דף הבית: כותרת, שם הרב, שורת המספר, ו"עכשיו באתר" (כיוון ד, דניאל 23.12): הפרשה תמונה גדולה, והמשנה דף לימוד קטן עם מילות הפתיחה שלה.
   // ההחלטות: design-studio/projects/shiurim/DIRECTION.md. בטלפון שני הכרטיסים במסך הראשון.
   // תגית כרטיס המשנה בראש דף הבית: "מסכת חדשה" רק במשנה הראשונה של מסכת שזה עתה התחילה; משם ואילך "המשנה היומית".
@@ -1032,6 +1033,9 @@
   }
   // רקע לפי הדף (מצב יום): הבית — נוף/שמיים; כל סדרה — מהכריכה שלה, מטושטש (כמו ספוטיפיי/אפל מיוזיק)
   const pageBg = document.createElement('div'); pageBg.className = 'pagebg'; pageBg.setAttribute('aria-hidden', 'true'); document.body.prepend(pageBg);
+  // שמי הלילה (24.12): שכבה קבועה לכל האתר, ומעליה אותם שמיים עם אור ירח, רק בראש דף הבית (onScroll מעמעם אותה)
+  const nightSky = document.createElement('div'); nightSky.className = 'nightsky'; nightSky.setAttribute('aria-hidden', 'true'); nightSky.innerHTML = '<i></i><i class="lit"></i>'; document.body.prepend(nightSky);
+  for (const n of ['sky-d', 'sky-m', 'lit-d', 'lit-m']) nightSky.style.setProperty(`--${n}`, `url("${NIGHT_IMG(`night-${n}`)}")`);
   let bgNow = '';
   function bgFor(a, b) {
     const firstGen = list => list.map(t => (has(ART, t) ? ART[t] : null)).find(v => v && v.startsWith('gen:'));
@@ -1088,6 +1092,7 @@
     // בדף הבית השם מופיע בסרגל רק אחרי שהכותרת הגדולה נגללה
     const t = $('.sys-title');
     document.documentElement.classList.toggle('at-hero', !!t && t.getBoundingClientRect().bottom > 100);
+    nightSky.style.setProperty('--moon', t ? Math.max(0, 1 - y / (innerHeight * 0.75)).toFixed(3) : 0);
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   $('#main').addEventListener('scroll', onScroll, { passive: true });
@@ -2115,7 +2120,7 @@
     const photo = $('.sys-photo'); if (photo) photo.src = HERO_PHOTO();
     const b = $('#themeBtn'); b.setAttribute('aria-pressed', t === 'day'); b.querySelector('span').textContent = t === 'day' ? 'יום' : 'לילה';
     b.querySelector('use').setAttribute('href', t === 'day' ? '#i-sun' : '#i-moon');
-    document.querySelector('meta[name=theme-color]').content = t === 'day' ? '#f4f1ea' : '#121110';
+    document.querySelector('meta[name=theme-color]').content = t === 'day' ? '#f4f1ea' : '#0a0e18';
   }
   // רקע מצב יום — צילום מאחורי לוחות נייר שקופים-למחצה. ?bg=<מפתח> להשוואה; הבחירה הסופית — DAY_BG_DEFAULT
   const DAY_BG = {
