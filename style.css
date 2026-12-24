@@ -1695,8 +1695,8 @@ body.building .top{ display: none; }
 .dm.no-q .dm-c{ display: grid; }
 .dm.no-q .dm-c b{ font-family: var(--f-title); font-size: 1.5rem; font-weight: 900; line-height: 1.15; }
 
-/* מתחת לפתיחה, ביום: גוון שמיים בהיר וחלק */
-:root[data-theme="day"] .calm{ --sky: oklch(0.945 0.022 235); position: relative; background: linear-gradient(to bottom, transparent, var(--sky) 130px); padding-bottom: 40px; }
+/* מתחת לפתיחה: השמיים ממשיכים לאורך כל הדף. בלי שכבת רקע כאן (דניאל, 24.12) */
+:root[data-theme="day"] .calm{ position: relative; padding-bottom: 40px; }
 /* השם בסרגל רק אחרי שהכותרת הגדולה נגללה */
 @media (max-width: 1023px){
   .brand-mob{ transition: opacity .2s; }
